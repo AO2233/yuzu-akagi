@@ -144,6 +144,12 @@ impl GameTracker {
             }
             _ => None,
         };
+        // Sanma: an opponent's kita can be ronned, but the replay path cannot
+        // open that window on a censored stream (`native_bot::chankan`).
+        let opponent_kita = match (ev, self.our_seat) {
+            (AkagiEvent::Kita { actor, .. }, Some(seat)) if *actor != seat => Some((*actor, seat)),
+            _ => None,
+        };
 
         let Some(ri) = convert::to_riichienv(ev)? else {
             return Ok(()); // Skipped (e.g. MjaiEvent::None).
@@ -210,6 +216,9 @@ impl GameTracker {
                     // Same ippatsu-ordering caveat as the 4p arm above.
                     if let Some((actor, pai, seat)) = &opponent_kakan {
                         native_bot::chankan::open_on_kakan_3p(s, *actor, pai, *seat);
+                    }
+                    if let Some((actor, seat)) = opponent_kita {
+                        native_bot::chankan::open_on_kita_3p(s, actor, seat);
                     }
                 }
             }

@@ -225,6 +225,12 @@ impl Engine {
             }
             _ => None,
         };
+        // Likewise an opponent's kita (sanma): the replay path cannot open its
+        // ron window on a censored stream — see `chankan::open_on_kita_3p`.
+        let opponent_kita = match &ev {
+            MjaiEvent::Kita { actor } if *actor as u8 != self.seat => Some(*actor as u8),
+            _ => None,
+        };
         self.eps_last = None;
         match &mut self.backend {
             Backend::Four { state, .. } => {
@@ -245,6 +251,9 @@ impl Engine {
                 state.apply_mjai_event(ev);
                 if let Some((actor, pai)) = opponent_kakan {
                     crate::chankan::open_on_kakan_3p(state, actor, &pai, self.seat);
+                }
+                if let Some(actor) = opponent_kita {
+                    crate::chankan::open_on_kita_3p(state, actor, self.seat);
                 }
             }
         }

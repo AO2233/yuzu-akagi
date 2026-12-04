@@ -735,6 +735,9 @@ impl BotManager {
             // Others' calls / discards may open a chi/pon/kan/ron window.
             MjaiEvent::Dahai { actor, .. } => *actor != me,
             MjaiEvent::Kakan { actor, .. } => *actor != me,
+            // Sanma: a North taken out can be ronned (the tracker opens that
+            // window; `can_act` says whether it opened for us).
+            MjaiEvent::Kita { actor, .. } => *actor != me,
             // Own chi/pon calls need an immediate post-call discard. Kan calls
             // draw from the dead wall first, so daiminkan stays buffered with
             // ankan/kakan until the replacement Tsumo arrives.
@@ -1066,6 +1069,40 @@ mod tests {
                 actor: 0,
                 pai: "1m".into(),
                 consumed: ["1m".into(), "1m".into(), "1m".into()],
+            },
+            Some(false),
+        ))
+        .await
+        .unwrap();
+        assert!(calls.lock().await.is_empty());
+    }
+
+    /// Sanma: a North an opponent takes out can be ronned. The tracker opens
+    /// that window (`native_bot::chankan::open_on_kita_3p`), and the kita is
+    /// asked through `can_act` like any other claim — regression for the bot
+    /// answering `none` to a ronnable North because it was never asked.
+    #[tokio::test]
+    async fn ronnable_kita_is_asked_through_can_act() {
+        let (mut mgr, calls, _, _, _) = manager_with_mock(vec![]);
+        mgr.handle_tracked(tracked(
+            MjaiEvent::Kita {
+                actor: 0,
+                pai: Some("N".into()),
+            },
+            Some(true),
+        ))
+        .await
+        .unwrap();
+        assert_eq!(calls.lock().await.len(), 1, "ron on the North is the bot's call");
+    }
+
+    #[tokio::test]
+    async fn unronnable_kita_is_not_our_question() {
+        let (mut mgr, calls, _, _, _) = manager_with_mock(vec![]);
+        mgr.handle_tracked(tracked(
+            MjaiEvent::Kita {
+                actor: 0,
+                pai: Some("N".into()),
             },
             Some(false),
         ))

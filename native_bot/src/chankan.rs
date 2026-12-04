@@ -147,6 +147,62 @@ pub fn open_on_kakan_3p(state: &mut GameState3P, kan_actor: u8, pai: &str, seat:
     true
 }
 
+/// 3-player: open the ron window on an opponent's kita (抜きドラへのロン).
+///
+/// Same blind spot as the kakan case, different cause: riichienv's replay
+/// path does open a ron window on `kita`, but only once it has found the
+/// declared North *in the declarer's hand* — and on a censored stream an
+/// opponent's hand is empty, so it never finds one and never asks us. Re-run
+/// the live path's own check (`state_3p/sanma.rs`: own-river furiten, a
+/// yaku-bearing win, no chankan han) for our seat and open the window it
+/// would have opened. Returns whether it opened.
+pub fn open_on_kita_3p(state: &mut GameState3P, kita_actor: u8, seat: u8) -> bool {
+    if state.is_done || kita_actor == seat || seat >= 3 {
+        return false;
+    }
+    let us = &state.players[seat as usize];
+    // Any North copy we do not hold stands for the declared one (North is
+    // tile kind 30; ids 120..=123).
+    let Some(tile) = (120u8..124).find(|t| !us.hand.contains(t)) else {
+        return false;
+    };
+    let calc = HandEvaluator3P::new(us.hand.clone(), us.melds.clone());
+    let waits = calc.get_waits_u8();
+    // Own-river furiten only — see the note in [`open_on_kakan`].
+    let furiten = us.discards.iter().any(|&d| waits.contains(&(d / 4)));
+    let win = !furiten && {
+        let cond = Conditions {
+            tsumo: false,
+            riichi: us.riichi_declared,
+            double_riichi: us.double_riichi_declared,
+            ippatsu: us.ippatsu_cycle,
+            player_wind: Wind::from((seat + 3 - state.oya) % 3),
+            round_wind: Wind::from(state.round_wind),
+            // Robbing a North is not chankan.
+            chankan: false,
+            riichi_sticks: state.riichi_sticks,
+            honba: state.honba as u32,
+            is_sanma: true,
+            num_players: 3,
+            kita_count: us.kita_tiles.len() as u8,
+            ..Default::default()
+        };
+        let res = calc.calc(tile, state.wall.dora_indicators.clone(), vec![], Some(cond));
+        res.is_win && (res.yakuman || res.han >= 1)
+    };
+    if !win {
+        return false;
+    }
+    let ron = Action::new(ActionType::Ron, Some(tile), vec![], Some(seat));
+    state.current_claims.insert(seat, vec![ron]);
+    state.phase = Phase::WaitResponse;
+    state.active_players = vec![seat];
+    // As for chankan: the claimed tile reads as the last discard, which also
+    // makes the kita declarer the hora's target.
+    state.last_discard = Some((kita_actor, tile));
+    true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -317,5 +373,78 @@ mod tests {
         let legal = state._get_legal_actions_internal(1);
         assert!(legal.iter().any(|a| a.action_type == ActionType::Ron));
         assert!(legal.iter().any(|a| a.action_type == ActionType::Pass));
+    }
+
+    /// Seat 1 waits on a North tanki with ittsuu (123p 456p 789p 123s N).
+    const NORTH_WAIT: &str =
+        r#"["1p","2p","3p","4p","5p","6p","7p","8p","9p","1s","2s","3s","N"]"#;
+    /// Same shape, tanki on 4s instead — a North is nothing to it.
+    const OTHER_WAIT: &str =
+        r#"["1p","2p","3p","4p","5p","6p","7p","8p","9p","1s","2s","3s","4s"]"#;
+    const HIDDEN: &str = r#"["?","?","?","?","?","?","?","?","?","?","?","?","?"]"#;
+
+    /// A censored sanma stream (opponents' hands are `?`, as Akagi's bridge
+    /// sends them) up to seat 0 taking out a North. `our_discards_north`
+    /// first makes seat 1 draw and throw a North (river furiten).
+    fn sanma_at_kita(our_hand: &str, our_discards_north: bool) -> GameState3P {
+        let mut state = GameState3P::new(0, true, None, 0, GameRule::default_tenhou());
+        state.apply_mjai_event(ev(r#"{"type":"start_game","names":["a","b","c"]}"#));
+        state.apply_mjai_event(ev(&format!(
+            r#"{{"type":"start_kyoku","bakaze":"E","dora_marker":"1m","kyoku":1,"honba":0,
+                 "kyotaku":0,"oya":0,"scores":[35000,35000,35000],
+                 "tehais":[{HIDDEN},{our_hand},{HIDDEN}]}}"#
+        )));
+        if our_discards_north {
+            for (actor, pai) in [(0u8, "?"), (1, "N"), (2, "?")] {
+                state.apply_mjai_event(ev(&format!(
+                    r#"{{"type":"tsumo","actor":{actor},"pai":"{pai}"}}"#
+                )));
+                let thrown = if actor == 1 { "N" } else { "9m" };
+                state.apply_mjai_event(ev(&format!(
+                    r#"{{"type":"dahai","actor":{actor},"pai":"{thrown}","tsumogiri":true}}"#
+                )));
+            }
+        }
+        state.apply_mjai_event(ev(r#"{"type":"tsumo","actor":0,"pai":"?"}"#));
+        state.apply_mjai_event(ev(r#"{"type":"kita","actor":0}"#));
+        state
+    }
+
+    /// The bug, then the fix: on a censored stream the replay path leaves us
+    /// nothing to answer a North we can ron; the re-check opens Ron / Pass,
+    /// with the kita declarer as the target.
+    #[test]
+    fn opponent_kita_we_can_ron_opens_a_ron_pass_window() {
+        use riichienv_core::state_3p::legal_actions::GameState3PLegalActions;
+        let mut state = sanma_at_kita(NORTH_WAIT, false);
+        assert!(
+            state._get_legal_actions_internal(1).is_empty(),
+            "riichienv's replay path alone opens no window on a censored kita"
+        );
+        assert!(open_on_kita_3p(&mut state, 0, 1));
+        assert_eq!(state.phase, Phase::WaitResponse);
+        let legal = state._get_legal_actions_internal(1);
+        assert!(legal.iter().any(|a| a.action_type == ActionType::Ron));
+        assert!(legal.iter().any(|a| a.action_type == ActionType::Pass));
+        assert_eq!(state.last_discard.map(|(who, t)| (who, t / 4)), Some((0, 30)));
+    }
+
+    #[test]
+    fn opponent_kita_we_do_not_wait_on_opens_nothing() {
+        let mut state = sanma_at_kita(OTHER_WAIT, false);
+        assert!(!open_on_kita_3p(&mut state, 0, 1));
+        assert!(state.current_claims.get(&1).is_none());
+    }
+
+    #[test]
+    fn furiten_on_north_opens_nothing() {
+        let mut state = sanma_at_kita(NORTH_WAIT, true);
+        assert!(!open_on_kita_3p(&mut state, 0, 1));
+    }
+
+    #[test]
+    fn own_kita_opens_nothing() {
+        let mut state = sanma_at_kita(NORTH_WAIT, false);
+        assert!(!open_on_kita_3p(&mut state, 1, 1));
     }
 }
