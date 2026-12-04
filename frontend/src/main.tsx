@@ -1,3 +1,4 @@
+import { REVIEW_ENABLED } from '@/lib/features'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHashRouter, redirect, RouterProvider } from 'react-router-dom'
@@ -45,7 +46,7 @@ const router = createHashRouter([
       { path: 'game', element: <GameDashboard /> },
       { path: 'bots', element: <Bots /> },
       { path: 'history', element: <History /> },
-      { path: 'review', element: <Review /> },
+      ...(REVIEW_ENABLED ? [{ path: 'review', element: <Review /> }] : []),
       { path: 'logs', element: <Logs /> },
       { path: 'settings', element: <Settings /> },
     ],

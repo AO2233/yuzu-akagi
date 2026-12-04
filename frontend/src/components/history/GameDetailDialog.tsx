@@ -2,6 +2,7 @@
 // played, final standings (rank / score / Δ), and the per-game stats.
 // Mirrors the GameRecord shape directly — no re-aggregation needed.
 
+import { REVIEW_ENABLED } from '@/lib/features'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ExternalLink, Loader2, SearchCheck, Share2 } from 'lucide-react'
@@ -115,7 +116,7 @@ export function GameDetailDialog({
               </Section>
             )}
 
-            <ReviewSection record={record} onReview={onReview} />
+            {REVIEW_ENABLED && <ReviewSection record={record} onReview={onReview} />}
 
             <Section title={t('history.detail.final')}>
               <Table>

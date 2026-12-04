@@ -9,6 +9,7 @@
 // open the result, link revoked → re-issue, reviewing → spinner. Rows the
 // feature can't apply to (no API key, observer games) show no icon at all.
 
+import { REVIEW_ENABLED } from '@/lib/features'
 import { useEffect, useState } from 'react'
 import { Loader2, SearchCheck, Share2, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -79,7 +80,7 @@ export function GameList({
   // page is the first review surface the user visits this session.
   const apiKey = api?.key ?? ''
   useEffect(() => {
-    if (!reviewDeps.configured) return
+    if (!REVIEW_ENABLED || !reviewDeps.configured) return
     const store = useReviewStore.getState()
     store.resume()
     if (store.shares === null) void store.loadShares()
@@ -113,6 +114,7 @@ export function GameList({
   }
 
   const reviewSlot = (r: GameRecord) => {
+    if (!REVIEW_ENABLED) return null
     const status = computeGameReviewStatus(r, reviewDeps)
     switch (status.kind) {
       case 'hidden':
@@ -272,15 +274,19 @@ export function GameList({
       <GameDetailDialog
         record={open}
         onOpenChange={(v) => !v && setOpen(null)}
-        onReview={(r) => {
-          // Hand off to the submit dialog — stacking two modals would bury
-          // the confirm step behind the detail dialog's backdrop.
-          setOpen(null)
-          setReviewRec(r)
-        }}
+        onReview={
+          REVIEW_ENABLED
+            ? (r) => {
+                // Hand off to the submit dialog — stacking two modals would bury
+                // the confirm step behind the detail dialog's backdrop.
+                setOpen(null)
+                setReviewRec(r)
+              }
+            : undefined
+        }
       />
       <ReviewSubmitDialog
-        open={reviewRec !== null}
+        open={REVIEW_ENABLED && reviewRec !== null}
         onOpenChange={(v) => !v && setReviewRec(null)}
         keyStatus={keyStatus}
         initialRecord={reviewRec}
