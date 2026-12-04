@@ -88,6 +88,11 @@ else
   echo "note: runtime/epsilon missing — packaging without Epsilon-Prism" >&2
 fi
 
+# jangAI launcher: checks Java / glibc / GPU, picks the Epsilon device.
+if [[ "$OS" == "linux" ]]; then
+  install -m 755 "$ROOT/scripts/start.sh" "$STAGE/start.sh"
+fi
+
 cp "$ROOT/LICENSE.txt" "$STAGE/LICENSE.txt"
 cp "$ROOT/NOTICE"      "$STAGE/NOTICE"
 
@@ -128,7 +133,16 @@ EOF
     ;;
   linux)
     cat >> "$STAGE/README.txt" <<'EOF'
-- Built on ubuntu-22.04, requires glibc 2.35 or newer.
+- Start with ./start.sh (checks Java / glibc / GPU, then runs ./akagi).
+    ./start.sh --cpu | --gpu      force the Epsilon-Prism device
+    ./start.sh -c my-config.toml  pass a config file through
+- Requires glibc 2.39 or newer (built on Debian 13).
+- Epsilon-Prism (the built-in bot's new model) needs Java 21+:
+    Debian/Ubuntu:  apt install openjdk-25-jre-headless
+  (or unpack a JRE into runtime/epsilon/jre). Without it the built-in bot
+  plays the default model.
+- GPU inference: an NVIDIA driver supporting CUDA 13 (R580 or newer).
+  Without one, Epsilon-Prism runs on the CPU.
 - Requires WebKit2GTK 4.1:
     Debian/Ubuntu:  apt install libwebkit2gtk-4.1-0
     Fedora:         dnf install webkit2gtk4.1
