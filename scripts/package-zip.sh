@@ -78,6 +78,16 @@ fi
 cp -RP "$PY_SRC" "$STAGE/runtime/python/$TARGET"
 cp -RP "$UV_SRC" "$STAGE/runtime/uv/$TARGET"
 
+# Epsilon-Prism runtime for the built-in bot's new model (bridge jar, weights,
+# trimmed libtorch). Optional: without it the built-in bot plays the embedded
+# model. Prepared by scripts/fetch-epsilon.sh.
+EPS_SRC="$ROOT/runtime/epsilon"
+if [[ -f "$EPS_SRC/epsilon-bridge.jar" ]]; then
+  cp -RP "$EPS_SRC" "$STAGE/runtime/epsilon"
+else
+  echo "note: runtime/epsilon missing — packaging without Epsilon-Prism" >&2
+fi
+
 cp "$ROOT/LICENSE.txt" "$STAGE/LICENSE.txt"
 cp "$ROOT/NOTICE"      "$STAGE/NOTICE"
 
