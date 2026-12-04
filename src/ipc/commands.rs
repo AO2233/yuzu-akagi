@@ -244,6 +244,27 @@ fn native_bot_infos() -> Vec<BotInfo> {
         .collect()
 }
 
+/// Install status of the built-in bot's models, for the model picker.
+#[derive(serde::Serialize)]
+pub struct NativeModelStatus {
+    /// `runtime/epsilon` has the bridge and the 4p (v760) weights.
+    pub epsilon_4p: bool,
+    /// `runtime/epsilon` has the bridge and the 3p (u3-v413) weights.
+    pub epsilon_3p: bool,
+    /// Where the running sidecar infers: `"gpu"` / `"cpu"`; `None` while it
+    /// is not up (not selected yet, starting, or failed).
+    pub epsilon_device: Option<&'static str>,
+}
+
+#[tauri::command]
+pub async fn native_model_status() -> CmdResult<NativeModelStatus> {
+    Ok(NativeModelStatus {
+        epsilon_4p: native_bot::epsilon::installed(4),
+        epsilon_3p: native_bot::epsilon::installed(3),
+        epsilon_device: native_bot::epsilon::device().map(|d| d.as_str()),
+    })
+}
+
 #[tauri::command]
 pub async fn list_bots(state: State<'_, AppState>) -> CmdResult<Vec<BotInfo>> {
     let dir = state.config.read().await.bot.dir.clone();
@@ -1858,6 +1879,7 @@ macro_rules! ipc_handlers {
             $crate::ipc::commands::update_config,
             $crate::ipc::commands::set_overlay_enabled,
             $crate::ipc::commands::list_bots,
+            $crate::ipc::commands::native_model_status,
             $crate::ipc::commands::set_active_bot,
             $crate::ipc::commands::get_bot_settings,
             $crate::ipc::commands::update_bot_settings,

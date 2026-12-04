@@ -778,6 +778,19 @@
       "buy_chip_done": "Purchase complete",
       "buy_chip_delivered": "Purchase complete — check your email",
       "buy_chip_failed": "Purchase failed — click for details"
+    },
+    "model": {
+      "title": "Built-in bot model",
+      "desc": "Choose the model the built-in bot plays with. Takes effect from the next game.",
+      "classic_title": "Default (original)",
+      "classic_desc": "The embedded model shipped with Akagi. No extra runtime.",
+      "epsilon_title": "Epsilon-Prism (new model)",
+      "epsilon_desc": "Epsilon-Prism v760 (4p) / u3-v413 (3p), self-play trained. Falls back to the default model if it cannot answer.",
+      "epsilon_short": "Epsilon-Prism",
+      "not_installed": "Epsilon runtime not found (runtime/epsilon). The default model will be used.",
+      "saved": "Model saved",
+      "next_game": "Applies from the next game.",
+      "save_failed": "Could not save the model"
     }
   },
   "overview": {

@@ -778,6 +778,19 @@
       "buy_chip_done": "购买完成",
       "buy_chip_delivered": "购买完成 — 请查收邮箱",
       "buy_chip_failed": "购买失败 — 点击查看详情"
+    },
+    "model": {
+      "title": "内建 Bot 模型",
+      "desc": "选择内建 Bot 使用的模型，从下一局开始生效。",
+      "classic_title": "默认模型（原版）",
+      "classic_desc": "Akagi 自带的内置模型，无需额外运行时。",
+      "epsilon_title": "Epsilon-Prism（新模型）",
+      "epsilon_desc": "Epsilon-Prism v760（四麻）/ u3-v413（三麻），自对战训练。无法作答时自动回退到默认模型。",
+      "epsilon_short": "Epsilon-Prism",
+      "not_installed": "未找到 Epsilon 运行时（runtime/epsilon），将使用默认模型。",
+      "saved": "模型已保存",
+      "next_game": "从下一局开始生效。",
+      "save_failed": "模型保存失败"
     }
   },
   "overview": {

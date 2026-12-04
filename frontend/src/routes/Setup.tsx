@@ -14,7 +14,7 @@ import {
 } from '@/components/ui/select'
 import { Toaster } from '@/components/ui/sonner'
 import { InstallBlockingOverlay } from '@/components/InstallBlockingOverlay'
-import { NativeApiFields } from '@/components/NativeApiFields'
+import { NativeModelOptions } from '@/components/NativeModelPicker'
 import { invoke } from '@/lib/tauri'
 import { withInstallBlock } from '@/lib/install'
 import { checkApiBeforeSave } from '@/lib/nativeApi'
@@ -24,7 +24,6 @@ import { useTauriBridge } from '@/hooks/useTauriBridge'
 import { useConfigStore } from '@/stores/configStore'
 import { ManifestField } from '@/components/ManifestField'
 import { GithubMark, DiscordMark } from '@/components/BrandMarks'
-import { MjotLogo } from '@/components/MjotBrand'
 import { NATIVE_3P, NATIVE_4P, isNativeBot } from '@/lib/nativeBots'
 import { AKAGI_GITHUB_URL, AKAGI_DISCORD_URL, openExternal } from '@/lib/external'
 import { PLATFORMS, platformInfo } from '@/lib/platforms'
@@ -837,19 +836,18 @@ function ConfigureBotsStep({
     <div className="grid gap-4">
       <h2 className="text-lg font-semibold">{t('setup.configure.title')}</h2>
 
-      {/* Built-in bot: optional MJOT cloud inference. Shown first — the
-          built-in bot is the always-present default, so this is the primary
-          thing to configure here even when no author bots are installed.
-          The MJOT lockup is the heading (its wordmark reads "MJOT"); the
-          tagline underneath says what it is. */}
+      {/* Built-in bot: which model it plays with (original or Epsilon-Prism).
+          Shown first — the built-in bot is the always-present default. */}
       <div className="rounded-md border p-3 grid gap-3">
         <div className="grid gap-1">
-          <MjotLogo className="h-7 w-auto justify-self-start" label="MJOT" />
-          <span className="text-xs text-muted-foreground">{t('bots.api.mjot_tagline')}</span>
+          <span className="font-medium">{t('bots.model.title')}</span>
+          <span className="text-xs text-muted-foreground">{t('bots.model.desc')}</span>
         </div>
-        <NativeApiFields
-          value={draft.bot.api}
-          onChange={(api) => setDraft({ ...draft, bot: { ...draft.bot, api } })}
+        <NativeModelOptions
+          value={draft.bot.native_model ?? 'epsilon'}
+          onChange={(native_model) =>
+            setDraft({ ...draft, bot: { ...draft.bot, native_model } })
+          }
         />
       </div>
 

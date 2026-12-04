@@ -778,6 +778,19 @@
       "buy_chip_done": "購入完了",
       "buy_chip_delivered": "購入完了 — メールを確認してください",
       "buy_chip_failed": "購入失敗 — 詳細を表示"
+    },
+    "model": {
+      "title": "内蔵 Bot のモデル",
+      "desc": "内蔵 Bot が使うモデルを選びます。次の対局から有効です。",
+      "classic_title": "既定（オリジナル）",
+      "classic_desc": "Akagi に同梱の内蔵モデル。追加のランタイムは不要です。",
+      "epsilon_title": "Epsilon-Prism（新モデル）",
+      "epsilon_desc": "Epsilon-Prism v760（四麻）/ u3-v413（三麻）。自己対戦で学習。答えられないときは既定モデルに戻ります。",
+      "epsilon_short": "Epsilon-Prism",
+      "not_installed": "Epsilon のランタイム（runtime/epsilon）が見つかりません。既定モデルを使います。",
+      "saved": "モデルを保存しました",
+      "next_game": "次の対局から有効です。",
+      "save_failed": "モデルを保存できませんでした"
     }
   },
   "overview": {

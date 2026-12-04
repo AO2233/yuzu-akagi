@@ -99,8 +99,11 @@ pub async fn build(
     config: Arc<RwLock<AppConfig>>,
     notify_tx: NotifyBus,
 ) -> Result<Box<dyn BotRunner>> {
-    let initial = config.read().await.bot.api.clone();
-    let mut bot = NativeBot::new(actor_id, num_players, config, notify_tx)?;
+    let (initial, model) = {
+        let cfg = config.read().await;
+        (cfg.bot.api.clone(), cfg.bot.native_model)
+    };
+    let mut bot = NativeBot::with_model(actor_id, num_players, model, config, notify_tx)?;
     bot.apply_api_config(&initial, Announce::Silently);
     Ok(Box::new(bot))
 }
@@ -202,6 +205,9 @@ pub struct NativeBot {
     /// with it, the warning fires once until the user actually edits something.
     api_failed: Option<(String, String, String, String)>,
     breaker: Breaker,
+    /// The model this game plays. Epsilon-Prism never goes to the cloud: with
+    /// it selected, any stored `bot.api` setting is treated as off.
+    model: crate::config::NativeModel,
 }
 
 impl NativeBot {
@@ -214,7 +220,30 @@ impl NativeBot {
         config: Arc<RwLock<AppConfig>>,
         notify_tx: NotifyBus,
     ) -> Result<Self> {
-        let engine = native_bot::defaults::engine(num_players, actor_id)?;
+        Self::with_model(
+            actor_id,
+            num_players,
+            crate::config::NativeModel::Classic,
+            config,
+            notify_tx,
+        )
+    }
+
+    /// As [`NativeBot::new`], playing `model` (the user's choice between the
+    /// original embedded model and Epsilon-Prism). Fixed for the game: a
+    /// change in Settings applies from the next `start_game`.
+    pub fn with_model(
+        actor_id: u8,
+        num_players: u8,
+        model: crate::config::NativeModel,
+        config: Arc<RwLock<AppConfig>>,
+        notify_tx: NotifyBus,
+    ) -> Result<Self> {
+        let engine =
+            native_bot::defaults::policy_engine(num_players, actor_id, model.is_epsilon())?;
+        if model.is_epsilon() && !engine.uses_epsilon() {
+            warn!("native bot: Epsilon-Prism selected but runtime/epsilon is not installed; using the built-in model");
+        }
         Ok(Self {
             engine,
             seat: actor_id,
@@ -225,6 +254,7 @@ impl NativeBot {
             api: None,
             api_failed: None,
             breaker: Breaker::new(),
+            model,
         })
     }
 
@@ -236,6 +266,16 @@ impl NativeBot {
     /// the retry signal, so a corrected key is tried on this very decision
     /// rather than after the current backoff window.
     fn apply_api_config(&mut self, cfg: &NativeApiConfig, announce: Announce) {
+        let disabled;
+        let cfg = if self.model.is_epsilon() && cfg.enabled {
+            disabled = NativeApiConfig {
+                enabled: false,
+                ..cfg.clone()
+            };
+            &disabled
+        } else {
+            cfg
+        };
         if !cfg.is_active() {
             self.api_failed = None;
             if self.api.take().is_some() {
@@ -1752,6 +1792,27 @@ mod tests {
         assert_eq!(n.id.as_deref(), Some(NATIVE_API_HEALTH_ID));
         // `info` (not warn) so the frontend clears the degraded indicator.
         assert_eq!(n.level, crate::schema::NotifyLevel::Info);
+    }
+
+    /// With Epsilon-Prism selected the cloud stays off, whatever `bot.api`
+    /// says — at game start and on every per-decision re-read.
+    #[tokio::test]
+    async fn epsilon_model_never_opens_a_cloud_session() {
+        let notify = crate::event_bus::notify_bus();
+        let config = cfg_api(UNREACHABLE_BASE_URL);
+        let initial = config.read().await.bot.api.clone();
+        let mut bot = NativeBot::with_model(
+            0,
+            4,
+            crate::config::NativeModel::Epsilon,
+            config,
+            notify,
+        )
+        .unwrap();
+        bot.apply_api_config(&initial, Announce::Silently);
+        assert!(bot.api.is_none(), "Epsilon must not seed a cloud session");
+        bot.apply_api_config(&api_on(UNREACHABLE_BASE_URL, &"z".repeat(32)), Announce::ToUser);
+        assert!(bot.api.is_none(), "nor open one on a mid-game settings change");
     }
 
     /// Correcting a mistyped key must rebuild the client *and* clear the open

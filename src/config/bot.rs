@@ -306,6 +306,27 @@ pub struct BotConfig {
     /// active, the native bot proxies decisions to a remote server instead of
     /// running the embedded model. See [`NativeApiConfig`].
     pub api: NativeApiConfig,
+    /// Which model the built-in native bot plays with. See [`NativeModel`].
+    pub native_model: NativeModel,
+}
+
+/// The policy behind the built-in native bot (`akagi-native` / `akagi-native3p`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum NativeModel {
+    /// The embedded behaviour-cloned CNN (the original default bot).
+    Classic,
+    /// Epsilon-Prism (v760 4p / u3-v413 3p) through its resident sidecar, with
+    /// the embedded CNN standing in whenever it can't answer. Falls back to
+    /// [`NativeModel::Classic`] entirely when `runtime/epsilon` is missing.
+    #[default]
+    Epsilon,
+}
+
+impl NativeModel {
+    pub fn is_epsilon(self) -> bool {
+        self == NativeModel::Epsilon
+    }
 }
 
 impl BotConfig {
@@ -347,6 +368,7 @@ impl Default for BotConfig {
             auto_sync: true,
             dir: "mjai_bot".to_string(),
             api: NativeApiConfig::default(),
+            native_model: NativeModel::default(),
         }
     }
 }

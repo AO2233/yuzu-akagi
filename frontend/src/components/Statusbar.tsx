@@ -70,12 +70,12 @@ export function Statusbar() {
     config?.bot.active_4p === NATIVE_3P ||
     config?.bot.active_3p === NATIVE_4P ||
     config?.bot.active_3p === NATIVE_3P
-  const usingApi =
-    !!api &&
-    api.enabled &&
-    api.base_url.trim() !== '' &&
-    api.key.trim() !== '' &&
-    nativeActive
+  // The cloud API is not surfaced in the UI; the status bar names the
+  // built-in bot's model instead.
+  void api
+  void degraded
+  void apiError
+  const usingEpsilon = nativeActive && (config?.bot.native_model ?? 'epsilon') === 'epsilon'
 
   return (
     <footer className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground bg-muted/30">
@@ -85,16 +85,8 @@ export function Statusbar() {
         title={captureTitle}
       />
       <span className="flex items-center gap-3">
-        {usingApi && (
-          <IndicatorDot
-            tone={degraded ? 'fault' : 'live'}
-            label={degraded ? t('status.api_degraded') : t('status.api_active')}
-            title={
-              degraded
-                ? apiError ?? t('status.api_degraded_hint')
-                : t('status.api_active_hint')
-            }
-          />
+        {usingEpsilon && (
+          <IndicatorDot tone="live" label={t('bots.model.epsilon_short')} />
         )}
         <IndicatorDot
           tone={botT}

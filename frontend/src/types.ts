@@ -247,6 +247,9 @@ export const OVERLAY_TOP_N_MAX = 5
 export const OVERLAY_OPACITY_MIN = 0.3
 export const OVERLAY_OPACITY_MAX = 1.0
 
+/** Mirrors `crate::config::NativeModel`: the built-in bot's policy. */
+export type NativeModel = 'classic' | 'epsilon'
+
 export type AppConfig = {
   general: { first_run_completed: boolean; developer_mode: boolean }
   logging: { dir: string; level: string; all_level: string }
@@ -259,6 +262,7 @@ export type AppConfig = {
     auto_sync: boolean
     dir: string
     api: NativeApiConfig
+    native_model: NativeModel
   }
   capture: CaptureConfig
   autoplay: AutoplayConfig
