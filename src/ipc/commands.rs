@@ -1469,6 +1469,11 @@ pub async fn delete_game_history_entry(id: String, state: State<'_, AppState>) -
 /// point the auto-updater at a fork.
 const UPSTREAM_REPO: &str = "shinkuan/Akagi";
 
+/// jangAI build: self-update is off. An upstream release would replace this
+/// binary with one that lacks the Epsilon-Prism integration, so the check
+/// always reports "up to date". Flip to re-enable.
+const SELF_UPDATE_ENABLED: bool = false;
+
 /// One-shot "is there a newer release?" — frontend calls this on app
 /// launch (with a 6h cache) and from the Settings "Check for updates"
 /// button. Returns `Ok(None)` for "already up to date" or unsupported
@@ -1478,6 +1483,9 @@ const UPSTREAM_REPO: &str = "shinkuan/Akagi";
 pub async fn check_for_update(
     state: State<'_, AppState>,
 ) -> CmdResult<Option<crate::updater::UpdateInfo>> {
+    if !SELF_UPDATE_ENABLED {
+        return Ok(None);
+    }
     let Ok(_guard) = state.updater_lock.try_lock() else {
         return Err("another update operation is in progress".into());
     };
