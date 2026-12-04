@@ -110,6 +110,21 @@ pub struct Engine {
     backend: Backend,
     seat: u8,
     num_players: u8,
+    /// Epsilon-Prism session (see [`Engine::with_epsilon`]). When set, it ranks
+    /// our decisions and the CNN above only stands in while it can't.
+    eps: Option<crate::epsilon::Session>,
+    /// The sidecar's ranking of the current decision, kept until the next event
+    /// so [`Engine::reach_discard`] can answer without another round trip.
+    eps_last: Option<crate::epsilon::Ranked>,
+    /// Decisions Epsilon ranked / handed to the CNN (forced moves excluded).
+    eps_stats: EpsilonStats,
+}
+
+/// How often [`Engine::with_epsilon`] actually got Epsilon's answer.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EpsilonStats {
+    pub answered: u32,
+    pub fell_back: u32,
 }
 
 impl Engine {
@@ -132,7 +147,32 @@ impl Engine {
             backend,
             seat,
             num_players,
+            eps: None,
+            eps_last: None,
+            eps_stats: EpsilonStats::default(),
         })
+    }
+
+    /// Route this engine's decisions to Epsilon-Prism (v760 for 4p, u3-v413
+    /// for 3p) when its runtime is installed. Everything else — the riichienv
+    /// state, the legal set, `forced`, the HUD candidates' shape — stays as it
+    /// is; the embedded CNN answers any decision Epsilon can't (sidecar still
+    /// starting, crashed, or out of step with riichienv).
+    pub fn with_epsilon(mut self) -> Self {
+        if crate::epsilon::installed(self.num_players) {
+            self.eps = Some(crate::epsilon::Session::new(self.num_players, self.seat));
+        }
+        self
+    }
+
+    /// Whether decisions are being routed to Epsilon-Prism.
+    pub fn uses_epsilon(&self) -> bool {
+        self.eps.is_some()
+    }
+
+    /// Counts of Epsilon-answered vs CNN-fallback decisions so far.
+    pub fn epsilon_stats(&self) -> EpsilonStats {
+        self.eps_stats
     }
 
     /// Reset to a fresh game while keeping the loaded weights.
@@ -142,6 +182,10 @@ impl Engine {
             Backend::Four { state, .. } => **state = GameState::new(0, true, None, 0, rule),
             Backend::Three { state, .. } => **state = GameState3P::new(0, true, None, 0, rule),
         }
+        if let Some(eps) = &mut self.eps {
+            eps.reset(self.seat);
+        }
+        self.eps_last = None;
     }
 
     pub fn seat(&self) -> u8 {
@@ -149,6 +193,11 @@ impl Engine {
     }
 
     pub fn set_seat(&mut self, seat: u8) {
+        if let Some(eps) = &mut self.eps {
+            if eps.seat() != seat {
+                eps.reset(seat);
+            }
+        }
         self.seat = seat;
     }
 
@@ -176,8 +225,12 @@ impl Engine {
             }
             _ => None,
         };
+        self.eps_last = None;
         match &mut self.backend {
             Backend::Four { state, .. } => {
+                if let Some(eps) = &mut self.eps {
+                    eps.note(&ev);
+                }
                 state.apply_mjai_event(ev);
                 if let Some((actor, pai)) = opponent_kakan {
                     crate::chankan::open_on_kakan(state, actor, &pai, self.seat);
@@ -186,6 +239,9 @@ impl Engine {
             Backend::Three { state, .. } => {
                 let mut ev = ev;
                 sanitize_3p(&mut ev);
+                if let Some(eps) = &mut self.eps {
+                    eps.note(&ev);
+                }
                 state.apply_mjai_event(ev);
                 if let Some((actor, pai)) = opponent_kakan {
                     crate::chankan::open_on_kakan_3p(state, actor, &pai, self.seat);
@@ -225,17 +281,28 @@ impl Engine {
                 // Forced ⇔ the *legal* set is a singleton — `ranked` is cut to
                 // SHOW_TOP_N below, so its length can't be used for this.
                 let forced = legal.len() == 1;
-                let logits = model.forward_logits(&obs)?;
-                let ranked = rank_by_logits(&legal, &logits, 4, SHOW_TOP_N);
-                let Some((top, _)) = ranked.first() else {
-                    return Ok(None);
-                };
-                let reach_pai = if top.action_type == ActionType::Riichi {
-                    predict_reach_discard(state, model, seat, 4)
+                if let Some((ranked, logits, reach_pai)) = epsilon_rank(
+                    &mut self.eps,
+                    &mut self.eps_last,
+                    &mut self.eps_stats,
+                    &legal,
+                    forced,
+                    4,
+                ) {
+                    (ranked, logits, last_discarder, drawn, reach_pai, forced)
                 } else {
-                    None
-                };
-                (ranked, logits, last_discarder, drawn, reach_pai, forced)
+                    let logits = model.forward_logits(&obs)?;
+                    let ranked = rank_by_logits(&legal, &logits, 4, SHOW_TOP_N);
+                    let Some((top, _)) = ranked.first() else {
+                        return Ok(None);
+                    };
+                    let reach_pai = if top.action_type == ActionType::Riichi {
+                        predict_reach_discard(state, model, seat, 4)
+                    } else {
+                        None
+                    };
+                    (ranked, logits, last_discarder, drawn, reach_pai, forced)
+                }
             }
             Backend::Three { state, model } => {
                 let last_discarder = state.last_discard.map(|(pid, _tile)| pid);
@@ -245,17 +312,28 @@ impl Engine {
                     return Ok(None);
                 }
                 let forced = legal.len() == 1;
-                let logits = model.forward_logits(&obs)?;
-                let ranked = rank_by_logits(&legal, &logits, 3, SHOW_TOP_N);
-                let Some((top, _)) = ranked.first() else {
-                    return Ok(None);
-                };
-                let reach_pai = if top.action_type == ActionType::Riichi {
-                    predict_reach_discard_3p(state, model, seat)
+                if let Some((ranked, logits, reach_pai)) = epsilon_rank(
+                    &mut self.eps,
+                    &mut self.eps_last,
+                    &mut self.eps_stats,
+                    &legal,
+                    forced,
+                    3,
+                ) {
+                    (ranked, logits, last_discarder, drawn, reach_pai, forced)
                 } else {
-                    None
-                };
-                (ranked, logits, last_discarder, drawn, reach_pai, forced)
+                    let logits = model.forward_logits(&obs)?;
+                    let ranked = rank_by_logits(&legal, &logits, 3, SHOW_TOP_N);
+                    let Some((top, _)) = ranked.first() else {
+                        return Ok(None);
+                    };
+                    let reach_pai = if top.action_type == ActionType::Riichi {
+                        predict_reach_discard_3p(state, model, seat)
+                    } else {
+                        None
+                    };
+                    (ranked, logits, last_discarder, drawn, reach_pai, forced)
+                }
             }
         };
 
@@ -287,6 +365,18 @@ impl Engine {
     /// reach two-step (declare → discard) when the remote follow-up call fails.
     /// `None` if there is no riichi-legal discard from the current state.
     pub fn reach_discard(&mut self) -> Option<String> {
+        if let Some(eps) = &mut self.eps {
+            if self.eps_last.is_none() {
+                self.eps_last = eps.decide();
+            }
+            if let Some(pai) = self
+                .eps_last
+                .as_ref()
+                .and_then(crate::epsilon::best_reach_pai)
+            {
+                return Some(pai);
+            }
+        }
         let seat = self.seat;
         match &mut self.backend {
             Backend::Four { state, model } => {
@@ -297,6 +387,37 @@ impl Engine {
             }
         }
     }
+}
+
+/// Rank the legal set with Epsilon-Prism, in the same shape the CNN path
+/// produces (`rank_by_logits` order, top-N cut, riichi discard). `None` hands
+/// the decision to the CNN. A forced move skips the round trip: there is
+/// nothing to rank, and its events simply ride along with the next decision.
+#[allow(clippy::type_complexity)]
+fn epsilon_rank(
+    eps: &mut Option<crate::epsilon::Session>,
+    last: &mut Option<crate::epsilon::Ranked>,
+    stats: &mut EpsilonStats,
+    legal: &[Action],
+    forced: bool,
+    np: u8,
+) -> Option<(Vec<(Action, f32)>, Vec<f32>, Option<u8>)> {
+    if forced {
+        return None;
+    }
+    let eps = eps.as_mut()?;
+    if last.is_none() {
+        *last = eps.decide();
+    }
+    let ranked = last
+        .as_ref()
+        .and_then(|r| crate::epsilon::rank(legal, r, np, SHOW_TOP_N));
+    if ranked.is_some() {
+        stats.answered += 1;
+    } else {
+        stats.fell_back += 1;
+    }
+    ranked
 }
 
 /// Map a ranked `(Action, prob)` list into displayable `(BotAction, prob)`

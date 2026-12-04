@@ -1,0 +1,810 @@
+//! Epsilon-Prism backend: routes the built-in bot's decisions to a resident
+//! Java sidecar (`runtime/epsilon/epsilon-bridge.jar`) that runs the
+//! Epsilon-Prism v760 (4p) / u3-v413 (3p) policies.
+//!
+//! The sidecar is a single process shared by every [`crate::engine::Engine`]
+//! that opted in. It is started in the background the first time an engine
+//! asks for it and kept alive across games, so neither the JVM start nor the
+//! libtorch load lands on a turn. Until it reports ready — or whenever it
+//! fails — callers get `None` and fall back to the embedded CNN for that
+//! decision; nothing here ever blocks a turn for longer than
+//! [`DECIDE_TIMEOUT`].
+//!
+//! Wire format (one JSON object per line, both directions; see the Java
+//! `BridgeMain`): `open` / `decide` / `close`, each tagged with a `rid` the
+//! sidecar echoes so a reply that arrives after its timeout is recognised and
+//! dropped instead of being read as the answer to the next request.
+
+use std::io::{BufRead, BufReader, Write};
+use std::path::{Path, PathBuf};
+use std::process::{Child, ChildStdin, Command, Stdio};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError};
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+use riichienv_core::action::{Action, ActionType};
+use riichienv_core::parser::mjai_to_tid;
+use riichienv_core::replay::MjaiEvent;
+use serde::Deserialize;
+use serde_json::{json, Value};
+
+use crate::action_codec::{action_index, action_space, rank_by_logits};
+use crate::tiles::is_aka;
+
+/// Budget for one decision round trip. Inference on CPU is tens of
+/// milliseconds; anything near this is a stuck sidecar, and the turn falls
+/// back to the CNN instead of waiting on it.
+const DECIDE_TIMEOUT: Duration = Duration::from_millis(2_500);
+/// Budget for bookkeeping requests (`open` / `close`).
+const CONTROL_TIMEOUT: Duration = Duration::from_millis(1_000);
+/// How long the sidecar may take to load both models and report ready. The
+/// first start on a machine also downloads libtorch (~240 MB).
+const READY_TIMEOUT: Duration = Duration::from_secs(600);
+/// After a failed start or a crash, wait this long before trying again.
+const RESTART_BACKOFF: Duration = Duration::from_secs(30);
+
+/// Directory names of the shipped weights under the Epsilon runtime dir.
+const MODEL_4P: &str = "epsilon-prism-v760";
+const MODEL_3P: &str = "epsilon-prism-3p-u3-v413";
+const BRIDGE_JAR: &str = "epsilon-bridge.jar";
+/// CUDA libtorch for NVIDIA GPUs, with a `libdjl_torch.so` built against it
+/// (DJL loads the JNI from the libtorch directory before the jar's own, so the
+/// same bridge jar serves both devices).
+const LIBTORCH_CUDA: &str = "libtorch-cu130";
+const LIBTORCH_CUDA_FLAVOR: &str = "cu130";
+
+/// One legal action as the sidecar ranks it, in mjai terms.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Candidate {
+    #[serde(rename = "type")]
+    pub kind: String,
+    #[serde(default)]
+    pub pai: Option<String>,
+    #[serde(default)]
+    pub tsumogiri: Option<bool>,
+    #[serde(default)]
+    pub consumed: Option<Vec<String>>,
+    /// `hora` only: tsumo (true) or ron (false).
+    #[serde(default)]
+    pub tsumo: Option<bool>,
+    /// Policy probability over the full legal set.
+    pub p: f32,
+    /// Value estimate (utility units), when the policy reports one.
+    #[serde(default)]
+    pub v: Option<f32>,
+}
+
+/// The sidecar's answer for one decision: every legal action it saw, in its
+/// own legal order, and the index of the one it plays.
+#[derive(Debug, Clone)]
+pub struct Ranked {
+    pub cands: Vec<Candidate>,
+    pub greedy: usize,
+}
+
+struct Sidecar {
+    device: Device,
+    child: Child,
+    stdin: ChildStdin,
+    lines: Receiver<String>,
+    variants: Vec<String>,
+    generation: u64,
+}
+
+enum State {
+    Idle,
+    Starting,
+    Ready(Sidecar),
+    Failed(Instant),
+}
+
+static STATE: Mutex<State> = Mutex::new(State::Idle);
+static NEXT_SID: AtomicU64 = AtomicU64::new(1);
+static NEXT_RID: AtomicU64 = AtomicU64::new(1);
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+
+/// Files the sidecar needs, resolved once per start.
+#[derive(Debug, Clone)]
+struct Layout {
+    java: PathBuf,
+    jar: PathBuf,
+    /// libtorch lib dir of the CUDA build (with its JNI), when shipped.
+    cuda: Option<PathBuf>,
+    model4: Option<PathBuf>,
+    model3: Option<PathBuf>,
+}
+
+/// Where the sidecar runs inference.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Device {
+    Cpu,
+    Gpu,
+}
+
+impl Device {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Device::Cpu => "cpu",
+            Device::Gpu => "gpu",
+        }
+    }
+}
+
+/// `AKAGI_EPSILON_DEVICE`: `cpu`, `gpu`, or `auto` (default — the GPU when an
+/// NVIDIA driver and the CUDA build are present, else the CPU).
+fn wanted_device(layout: &Layout) -> Device {
+    let setting = std::env::var("AKAGI_EPSILON_DEVICE").unwrap_or_default();
+    match setting.trim().to_ascii_lowercase().as_str() {
+        "cpu" => Device::Cpu,
+        "gpu" | "cuda" | "gpu0" => Device::Gpu,
+        _ if layout.cuda.is_some() && nvidia_present() => Device::Gpu,
+        _ => Device::Cpu,
+    }
+}
+
+fn nvidia_present() -> bool {
+    if Path::new("/proc/driver/nvidia/version").exists() {
+        return true;
+    }
+    let mut cmd = Command::new("nvidia-smi");
+    cmd.arg("-L").stdout(Stdio::null()).stderr(Stdio::null());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        cmd.creation_flags(0x0800_0000);
+    }
+    cmd.status().is_ok_and(|s| s.success())
+}
+
+/// The device the running sidecar uses; `None` while it is not ready.
+pub fn device() -> Option<Device> {
+    match &*STATE.lock().unwrap_or_else(|e| e.into_inner()) {
+        State::Ready(s) => Some(s.device),
+        _ => None,
+    }
+}
+
+/// Where the Epsilon runtime lives: `AKAGI_EPSILON_DIR`, else
+/// `<exe dir>/runtime/epsilon` (portable zip layout), else the source tree's
+/// `runtime/epsilon` (dev builds run from `target/`).
+fn runtime_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("AKAGI_EPSILON_DIR") {
+        return Some(PathBuf::from(dir));
+    }
+    let exe_adjacent = std::env::current_exe()
+        .ok()
+        .and_then(|exe| exe.parent().map(|d| d.join("runtime").join("epsilon")));
+    let dev = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("..")
+        .join("runtime")
+        .join("epsilon");
+    exe_adjacent
+        .into_iter()
+        .chain(std::iter::once(dev))
+        .find(|d| d.join(BRIDGE_JAR).is_file())
+}
+
+fn layout() -> Option<Layout> {
+    let dir = runtime_dir()?;
+    let jar = dir.join(BRIDGE_JAR);
+    if !jar.is_file() {
+        return None;
+    }
+    let java = std::env::var_os("AKAGI_EPSILON_JAVA")
+        .map(PathBuf::from)
+        .or_else(|| {
+            let bundled =
+                dir.join("jre")
+                    .join("bin")
+                    .join(if cfg!(windows) { "java.exe" } else { "java" });
+            bundled.is_file().then_some(bundled)
+        })
+        .unwrap_or_else(|| PathBuf::from("java"));
+    let model = |name: &str| {
+        let p = dir.join(name);
+        p.join("policy.json").is_file().then_some(p)
+    };
+    let cuda_lib = dir.join(LIBTORCH_CUDA).join("lib");
+    let jni = cuda_lib.join(if cfg!(windows) {
+        "djl_torch.dll"
+    } else {
+        "libdjl_torch.so"
+    });
+    let cuda = jni.is_file().then_some(cuda_lib);
+    Some(Layout {
+        java,
+        jar,
+        cuda,
+        model4: model(MODEL_4P),
+        model3: model(MODEL_3P),
+    })
+}
+
+/// Whether Epsilon can serve `num_players` at all on this install (the jar
+/// and that mode's weights are present). Says nothing about the sidecar's
+/// health.
+pub fn installed(num_players: u8) -> bool {
+    layout().is_some_and(|l| {
+        if num_players == 3 {
+            l.model3.is_some()
+        } else {
+            l.model4.is_some()
+        }
+    })
+}
+
+/// Start the sidecar in the background if it is not running, starting or in
+/// its restart backoff. Returns immediately.
+pub fn ensure_started() {
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    match &*state {
+        State::Ready(_) | State::Starting => return,
+        State::Failed(at) if at.elapsed() < RESTART_BACKOFF => return,
+        State::Idle | State::Failed(_) => {}
+    }
+    let Some(layout) = layout() else {
+        *state = State::Failed(Instant::now());
+        return;
+    };
+    *state = State::Starting;
+    drop(state);
+    std::thread::Builder::new()
+        .name("epsilon-start".into())
+        .spawn(move || {
+            // The GPU when wanted; a GPU start that fails (driver, VRAM, …)
+            // falls back to the CPU rather than to the built-in model.
+            let started = match wanted_device(&layout) {
+                Device::Gpu => start(&layout, Device::Gpu).or_else(|e| {
+                    tracing::warn!("epsilon: GPU start failed ({e:#}); trying the CPU");
+                    start(&layout, Device::Cpu)
+                }),
+                Device::Cpu => start(&layout, Device::Cpu),
+            };
+            let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+            *state = match started {
+                Ok(sidecar) => {
+                    tracing::info!(
+                        "epsilon: sidecar ready on {} (variants {:?})",
+                        sidecar.device.as_str(),
+                        sidecar.variants
+                    );
+                    State::Ready(sidecar)
+                }
+                Err(e) => {
+                    tracing::warn!("epsilon: sidecar failed to start: {e:#}");
+                    State::Failed(Instant::now())
+                }
+            };
+        })
+        .ok();
+}
+
+fn start(layout: &Layout, device: Device) -> anyhow::Result<Sidecar> {
+    let (jar, libtorch, flavor) = match (device, &layout.cuda) {
+        (Device::Gpu, Some(lib)) => (layout.jar.clone(), lib.clone(), LIBTORCH_CUDA_FLAVOR),
+        (Device::Gpu, None) => anyhow::bail!("the CUDA build is not installed"),
+        (Device::Cpu, _) => (
+            layout.jar.clone(),
+            layout
+                .jar
+                .parent()
+                .map(|d| d.join("libtorch").join("lib"))
+                .unwrap_or_default(),
+            "cpu",
+        ),
+    };
+    let mut cmd = Command::new(&layout.java);
+    cmd.arg("--enable-native-access=ALL-UNNAMED")
+        .arg("-jar")
+        .arg(&jar)
+        .arg("--device")
+        .arg(if device == Device::Gpu { "gpu0" } else { "cpu" });
+    if let Some(m) = &layout.model4 {
+        cmd.arg("--model4").arg(m);
+    }
+    if let Some(m) = &layout.model3 {
+        cmd.arg("--model3").arg(m);
+    }
+    // Pin the libtorch build to the JNI in the jar: left alone, DJL picks a
+    // CUDA flavour whenever it sees an NVIDIA driver.
+    cmd.env("PYTORCH_FLAVOR", flavor);
+    if let Some(dir) = layout.jar.parent() {
+        cmd.current_dir(dir);
+    }
+    // A shipped libtorch (runtime libraries only) spares the first start its
+    // download and works offline.
+    if libtorch.is_dir() {
+        cmd.env("PYTORCH_LIBRARY_PATH", &libtorch)
+            .env("PYTORCH_VERSION", "2.11.0");
+    }
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| anyhow::anyhow!("spawn {}: {e}", layout.java.display()))?;
+    let stdin = child.stdin.take().expect("piped stdin");
+    let stdout = child.stdout.take().expect("piped stdout");
+    let stderr = child.stderr.take().expect("piped stderr");
+
+    std::thread::Builder::new()
+        .name("epsilon-stderr".into())
+        .spawn(move || {
+            for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+                tracing::debug!(target: "epsilon_bridge", "{line}");
+            }
+        })
+        .ok();
+    let (tx, lines) = mpsc::channel();
+    std::thread::Builder::new()
+        .name("epsilon-stdout".into())
+        .spawn(move || {
+            for line in BufReader::new(stdout).lines().map_while(Result::ok) {
+                if tx.send(line).is_err() {
+                    break;
+                }
+            }
+        })
+        .ok();
+
+    let ready = match lines.recv_timeout(READY_TIMEOUT) {
+        Ok(line) => line,
+        Err(e) => {
+            let _ = child.kill();
+            anyhow::bail!("no ready line from the sidecar: {e}");
+        }
+    };
+    let ready: Value = serde_json::from_str(&ready)?;
+    if ready.get("ready") != Some(&Value::Bool(true)) {
+        let _ = child.kill();
+        anyhow::bail!("unexpected first line from the sidecar: {ready}");
+    }
+    let variants = ready
+        .get("variants")
+        .and_then(Value::as_array)
+        .map(|v| {
+            v.iter()
+                .filter_map(|s| s.as_str().map(str::to_owned))
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok(Sidecar {
+        device,
+        child,
+        stdin,
+        lines,
+        variants,
+        generation: GENERATION.fetch_add(1, Ordering::SeqCst) + 1,
+    })
+}
+
+/// Send one request and wait for its reply. Any transport failure or timeout
+/// kills the sidecar (it may be wedged, and its stream can no longer be
+/// trusted to line up) and puts it in restart backoff.
+fn request(mut body: Value, timeout: Duration) -> Option<(Value, u64)> {
+    let mut state = STATE.lock().unwrap_or_else(|e| e.into_inner());
+    let State::Ready(sidecar) = &mut *state else {
+        return None;
+    };
+    let rid = NEXT_RID.fetch_add(1, Ordering::Relaxed);
+    body["rid"] = json!(rid);
+    let generation = sidecar.generation;
+    let mut line = body.to_string();
+    line.push('\n');
+    let fail = |state: &mut State, why: &str| {
+        tracing::warn!("epsilon: sidecar dropped ({why}); falling back to the built-in model");
+        if let State::Ready(s) = state {
+            let _ = s.child.kill();
+        }
+        *state = State::Failed(Instant::now());
+    };
+    if sidecar
+        .stdin
+        .write_all(line.as_bytes())
+        .and_then(|_| sidecar.stdin.flush())
+        .is_err()
+    {
+        fail(&mut state, "write failed");
+        return None;
+    }
+    let deadline = Instant::now() + timeout;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        let State::Ready(sidecar) = &mut *state else {
+            return None;
+        };
+        match sidecar.lines.recv_timeout(left) {
+            Ok(reply) => {
+                let Ok(reply) = serde_json::from_str::<Value>(&reply) else {
+                    continue;
+                };
+                if reply.get("rid").and_then(Value::as_u64) == Some(rid) {
+                    return Some((reply, generation));
+                }
+                // A late reply to an earlier, timed-out request: drop it.
+            }
+            Err(RecvTimeoutError::Timeout) => {
+                fail(&mut state, "timed out");
+                return None;
+            }
+            Err(RecvTimeoutError::Disconnected) => {
+                fail(&mut state, "process exited");
+                return None;
+            }
+        }
+    }
+}
+
+/// One seat's game on the sidecar. Events are buffered here and shipped with
+/// the next decision, so each turn costs one round trip.
+pub struct Session {
+    sid: u64,
+    num_players: u8,
+    seat: u8,
+    /// Events since the last successful `decide`, already in the sidecar's
+    /// mjai dialect.
+    pending: Vec<Value>,
+    /// The sidecar generation this session was opened on; `None` until it is
+    /// open. A restarted sidecar has lost every session, and a session that
+    /// errored is dead on the Java side too — both end Epsilon for this game.
+    opened: Option<u64>,
+    dead: bool,
+    /// Every event of the game so far: replayed into a session opened late
+    /// (the sidecar became ready mid-game).
+    history: Vec<Value>,
+}
+
+impl Session {
+    pub fn new(num_players: u8, seat: u8) -> Self {
+        ensure_started();
+        Self {
+            sid: NEXT_SID.fetch_add(1, Ordering::Relaxed),
+            num_players,
+            seat,
+            pending: Vec::new(),
+            opened: None,
+            dead: false,
+            history: Vec::new(),
+        }
+    }
+
+    /// Start over for a new game, possibly at another seat.
+    pub fn reset(&mut self, seat: u8) {
+        if self.opened.is_some() {
+            let _ = request(json!({"op": "close", "sid": self.sid}), CONTROL_TIMEOUT);
+        }
+        self.sid = NEXT_SID.fetch_add(1, Ordering::Relaxed);
+        self.seat = seat;
+        self.pending.clear();
+        self.history.clear();
+        self.opened = None;
+        self.dead = false;
+    }
+
+    pub fn seat(&self) -> u8 {
+        self.seat
+    }
+
+    /// Buffer one event (as the riichienv engine saw it, after the sanma
+    /// fixups) for the sidecar.
+    pub fn note(&mut self, ev: &MjaiEvent) {
+        if let Some(v) = to_wire(ev) {
+            if matches!(ev, MjaiEvent::StartKyoku { .. }) {
+                // A new hand: nothing before it matters to a late open.
+                self.history.clear();
+            }
+            self.history.push(v.clone());
+            self.pending.push(v);
+        }
+    }
+
+    /// Ask the sidecar to rank our current decision. `None` means "use the
+    /// built-in model for this one": sidecar not ready, gone, or no decision on
+    /// its side.
+    pub fn decide(&mut self) -> Option<Ranked> {
+        if self.dead {
+            return None;
+        }
+        if !self.open() {
+            return None;
+        }
+        let events = std::mem::take(&mut self.pending);
+        let reply = request(
+            json!({"op": "decide", "sid": self.sid, "events": events}),
+            DECIDE_TIMEOUT,
+        );
+        let Some((reply, generation)) = reply else {
+            self.dead = true;
+            return None;
+        };
+        if Some(generation) != self.opened || reply.get("ok") != Some(&Value::Bool(true)) {
+            let error = reply.get("error").cloned().unwrap_or_default();
+            tracing::warn!("epsilon: session {} failed: {error}", self.sid);
+            self.dead = true;
+            return None;
+        }
+        let cands: Vec<Candidate> =
+            serde_json::from_value(reply.get("cands").cloned().unwrap_or(Value::Null)).ok()?;
+        if cands.is_empty() {
+            return None;
+        }
+        let greedy = reply
+            .get("greedy")
+            .and_then(Value::as_u64)
+            .map(|g| g as usize)
+            .filter(|&g| g < cands.len())
+            .unwrap_or(0);
+        Some(Ranked { cands, greedy })
+    }
+
+    /// Open the session on the sidecar if it is ready and this session is not
+    /// open yet; a late open replays the current hand so far.
+    fn open(&mut self) -> bool {
+        if let Some(generation) = self.opened {
+            return generation == GENERATION.load(Ordering::SeqCst);
+        }
+        ensure_started();
+        let Some((reply, generation)) = request(
+            json!({"op": "open", "sid": self.sid, "players": self.num_players, "seat": self.seat}),
+            CONTROL_TIMEOUT,
+        ) else {
+            return false;
+        };
+        if reply.get("ok") != Some(&Value::Bool(true)) {
+            let error = reply.get("error").cloned().unwrap_or_default();
+            tracing::warn!(
+                "epsilon: cannot open a {}p session: {error}",
+                self.num_players
+            );
+            self.dead = true;
+            return false;
+        }
+        self.opened = Some(generation);
+        // Everything of this hand so far goes in with the first decide.
+        self.pending = self.history.clone();
+        true
+    }
+}
+
+impl Drop for Session {
+    fn drop(&mut self) {
+        if self.opened.is_some() && !self.dead {
+            let _ = request(json!({"op": "close", "sid": self.sid}), CONTROL_TIMEOUT);
+        }
+    }
+}
+
+/// The riichi discard Epsilon would declare with: the played reach if that is
+/// its choice, else its likeliest reach.
+pub fn best_reach_pai(r: &Ranked) -> Option<String> {
+    let chosen = &r.cands[r.greedy];
+    if chosen.kind == "reach" {
+        return chosen.pai.clone();
+    }
+    r.cands
+        .iter()
+        .filter(|c| c.kind == "reach")
+        .max_by(|a, b| a.p.total_cmp(&b.p))
+        .and_then(|c| c.pai.clone())
+}
+
+fn kind_of(pai: &str) -> Option<u8> {
+    mjai_to_tid(pai).map(|t| t / 4)
+}
+
+fn kinds(tiles: impl IntoIterator<Item = u8>) -> Vec<u8> {
+    let mut k: Vec<u8> = tiles.into_iter().map(|t| t / 4).collect();
+    k.sort_unstable();
+    k
+}
+
+/// The riichienv legal action an Epsilon candidate stands for, as an index
+/// into `legal`. Exact red-five matches win over plain ones.
+fn match_legal(c: &Candidate, legal: &[Action]) -> Option<usize> {
+    let by = |ty: ActionType| legal.iter().position(|a| a.action_type == ty);
+    let red = |pai: &str| pai.ends_with('r');
+    match c.kind.as_str() {
+        "dahai" => {
+            let pai = c.pai.as_deref()?;
+            let kind = kind_of(pai)?;
+            let same: Vec<usize> = (0..legal.len())
+                .filter(|&i| {
+                    legal[i].action_type == ActionType::Discard
+                        && legal[i].tile.is_some_and(|t| t / 4 == kind)
+                })
+                .collect();
+            same.iter()
+                .copied()
+                .find(|&i| legal[i].tile.is_some_and(|t| is_aka(t) == red(pai)))
+                .or_else(|| same.first().copied())
+        }
+        "reach" => by(ActionType::Riichi),
+        "chi" | "pon" => {
+            let ty = if c.kind == "chi" {
+                ActionType::Chi
+            } else {
+                ActionType::Pon
+            };
+            let consumed = c.consumed.as_ref()?;
+            let want = kinds(consumed.iter().filter_map(|p| mjai_to_tid(p)));
+            let reds = consumed.iter().filter(|p| red(p)).count();
+            let same: Vec<usize> = (0..legal.len())
+                .filter(|&i| {
+                    legal[i].action_type == ty
+                        && kinds(legal[i].consume_tiles.iter().copied()) == want
+                })
+                .collect();
+            same.iter()
+                .copied()
+                .find(|&i| {
+                    legal[i]
+                        .consume_tiles
+                        .iter()
+                        .filter(|&&t| is_aka(t))
+                        .count()
+                        == reds
+                })
+                .or_else(|| same.first().copied())
+        }
+        "daiminkan" => by(ActionType::Daiminkan),
+        "ankan" => {
+            let kind = kind_of(c.consumed.as_ref()?.first()?)?;
+            legal.iter().position(|a| {
+                a.action_type == ActionType::Ankan
+                    && a.tile
+                        .or_else(|| a.consume_tiles.first().copied())
+                        .is_some_and(|t| t / 4 == kind)
+            })
+        }
+        "kakan" => {
+            let kind = kind_of(c.pai.as_deref()?)?;
+            legal.iter().position(|a| {
+                a.action_type == ActionType::Kakan
+                    && a.tile
+                        .or_else(|| a.consume_tiles.first().copied())
+                        .is_some_and(|t| t / 4 == kind)
+            })
+        }
+        "hora" => by(if c.tsumo == Some(true) {
+            ActionType::Tsumo
+        } else {
+            ActionType::Ron
+        }),
+        "none" => by(ActionType::Pass),
+        "ryukyoku" => by(ActionType::KyushuKyuhai),
+        "kita" => by(ActionType::Kita),
+        _ => None,
+    }
+}
+
+/// Rank riichienv's legal set by Epsilon's policy, in the CNN path's shape:
+/// `(top-N ranking, logits over the mode's action space, riichi discard)`.
+///
+/// Each legal action scores the best probability among the Epsilon
+/// candidates that map onto it (Epsilon splits what riichienv merges: red vs
+/// plain fives, one riichi per declaring tile), and the probabilities are
+/// renormalised over the legal set exactly as `rank_by_logits` does for the
+/// CNN. The move Epsilon actually plays goes first even when a merged row
+/// outscores it, so `candidates[0]` is always Epsilon's choice — with its
+/// exact red-five variant.
+///
+/// `None` (caller falls back to the CNN) when nothing Epsilon offered is legal
+/// for riichienv: the two engines disagree about the position.
+pub fn rank(
+    legal: &[Action],
+    r: &Ranked,
+    num_players: u8,
+    top_n: usize,
+) -> Option<(Vec<(Action, f32)>, Vec<f32>, Option<u8>)> {
+    let mut logits = vec![f32::NEG_INFINITY; action_space(num_players)];
+    let mut mapped_any = false;
+    let mut greedy_legal = None;
+    for (ci, c) in r.cands.iter().enumerate() {
+        let Some(li) = match_legal(c, legal) else {
+            tracing::debug!("epsilon: candidate {c:?} has no riichienv legal action");
+            continue;
+        };
+        let Some(idx) = action_index(&legal[li], num_players) else {
+            continue;
+        };
+        mapped_any = true;
+        let l = c.p.max(f32::MIN_POSITIVE).ln();
+        if l > logits[idx] {
+            logits[idx] = l;
+        }
+        if ci == r.greedy {
+            greedy_legal = Some(li);
+        }
+    }
+    if !mapped_any {
+        tracing::warn!(
+            "epsilon: no candidate maps onto riichienv's legal set; using the built-in model"
+        );
+        return None;
+    }
+    let mut ranked = rank_by_logits(legal, &logits, num_players, usize::MAX);
+    match greedy_legal {
+        Some(gi) => {
+            let g = &legal[gi];
+            let gidx = action_index(g, num_players);
+            if let Some(pos) = ranked
+                .iter()
+                .position(|(a, _)| action_index(a, num_players) == gidx)
+            {
+                let (_, p) = ranked.remove(pos);
+                ranked.insert(0, (g.clone(), p));
+            }
+        }
+        None => tracing::warn!(
+            "epsilon: its move {:?} is not legal for riichienv; playing its best legal one",
+            r.cands[r.greedy]
+        ),
+    }
+    ranked.truncate(top_n);
+    let reach_pai = match ranked.first() {
+        Some((a, _)) if a.action_type == ActionType::Riichi => {
+            best_reach_pai(r).and_then(|p| mjai_to_tid(&p))
+        }
+        _ => None,
+    };
+    Some((ranked, logits, reach_pai))
+}
+
+/// riichienv's mjai, re-spelled for the sidecar (which reads mjai as
+/// Mahjong Soul / RiichiLab write it). Events the sidecar does not read are
+/// dropped.
+fn to_wire(ev: &MjaiEvent) -> Option<Value> {
+    let mut v = serde_json::to_value(ev).ok()?;
+    let obj = v.as_object_mut()?;
+    match ev {
+        MjaiEvent::StartGame { .. }
+        | MjaiEvent::EndGame
+        | MjaiEvent::EndKyoku
+        | MjaiEvent::Hora { .. }
+        | MjaiEvent::Ryukyoku { .. }
+        | MjaiEvent::Other => return None,
+        MjaiEvent::StartKyoku { kyoutaku, .. } => {
+            obj.remove("kyoutaku");
+            obj.insert("kyotaku".into(), json!(kyoutaku));
+        }
+        MjaiEvent::Kan { .. } => {
+            obj.insert("type".into(), json!("daiminkan"));
+        }
+        MjaiEvent::Kita { .. } => {
+            obj.insert("pai".into(), json!("N"));
+        }
+        _ => {}
+    }
+    Some(v)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ev(line: &str) -> MjaiEvent {
+        serde_json::from_str(line).unwrap()
+    }
+
+    #[test]
+    fn wire_respells_riichienv_mjai() {
+        let sk = to_wire(&ev(r#"{"type":"start_kyoku","bakaze":"E","kyoku":1,"honba":0,"kyotaku":2,"oya":0,"scores":[1,2,3,4],"dora_marker":"1m","tehais":[[],[],[],[]]}"#)).unwrap();
+        assert_eq!(sk["kyotaku"], 2);
+        assert!(sk.get("kyoutaku").is_none());
+        let kan = to_wire(&ev(
+            r#"{"type":"daiminkan","actor":1,"target":0,"pai":"5m","consumed":["5m","5m","5mr"]}"#,
+        ))
+        .unwrap();
+        assert_eq!(kan["type"], "daiminkan");
+        let kita = to_wire(&ev(r#"{"type":"kita","actor":2}"#)).unwrap();
+        assert_eq!(kita["pai"], "N");
+        assert!(to_wire(&ev(r#"{"type":"end_kyoku"}"#)).is_none());
+    }
+}

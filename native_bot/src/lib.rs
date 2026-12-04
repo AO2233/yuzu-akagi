@@ -28,6 +28,8 @@ pub mod defaults;
 #[cfg(feature = "infer")]
 pub mod engine;
 #[cfg(feature = "infer")]
+pub mod epsilon;
+#[cfg(feature = "infer")]
 pub mod model;
 
 /// Feature-plane and action-space geometry for a given player count.

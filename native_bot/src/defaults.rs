@@ -20,3 +20,16 @@ pub fn engine(num_players: u8, seat: u8) -> anyhow::Result<Engine> {
     };
     Engine::new(bytes.to_vec(), num_players, seat)
 }
+
+/// The engine the built-in bot plays with: [`engine`] routed to
+/// Epsilon-Prism when `epsilon` is set and its runtime is installed (see
+/// [`Engine::with_epsilon`]). The autoplay advisor keeps using [`engine`] —
+/// it needs the human-imitating CNN, not the strongest policy.
+pub fn policy_engine(num_players: u8, seat: u8, epsilon: bool) -> anyhow::Result<Engine> {
+    let engine = engine(num_players, seat)?;
+    Ok(if epsilon {
+        engine.with_epsilon()
+    } else {
+        engine
+    })
+}
