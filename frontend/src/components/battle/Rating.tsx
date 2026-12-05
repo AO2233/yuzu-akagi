@@ -1,16 +1,16 @@
 import { useTranslation } from 'react-i18next'
 import { Section } from './Tile'
-import { setRatingMode, useRatingMode, useRatingStore, type RatingMode } from '@/stores/ratingStore'
+import { setRatingMode, useHasRates, useRatingMode, useRatingStore, type RatingMode } from '@/stores/ratingStore'
 import { useNumPlayers } from '@/stores/gameStore'
 import type { HandRating, Loss, ValuePoint } from '@/lib/battle/rating'
 import { useSeries, type Series } from './series'
 import { kyokuLabel } from '@/lib/format'
 import { cn } from '@/lib/utils'
 
-/** Probability / expectation switch; probability is 4p only. */
+/** Probability / expectation switch; probability needs rates (3p: the rank head). */
 export function ModeSwitch() {
   const { t } = useTranslation()
-  const n = useNumPlayers()
+  const hasRates = useHasRates()
   const mode = useRatingMode()
   const btn = (m: RatingMode, label: string, disabled: boolean) => (
     <button
@@ -30,7 +30,7 @@ export function ModeSwitch() {
   )
   return (
     <span className="inline-flex overflow-hidden rounded-sm border border-border">
-      {btn('prob', t('battle.rating.mode_prob'), n === 3)}
+      {btn('prob', t('battle.rating.mode_prob'), !hasRates)}
       {btn('exp', t('battle.rating.mode_exp'), false)}
     </span>
   )

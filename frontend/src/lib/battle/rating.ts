@@ -1,7 +1,7 @@
 import type { BotResponse, MjaiEvent } from '@/types'
-import { ctxOf, ratesFor, type Ctx, type Players } from './standing'
+import { ctxOf, ratesOf, type Ctx, type Players } from './standing'
 import { buildTrack, type TrackStep } from './track'
-import { bestValue, valueOfMove, valuesOf } from './values'
+import { bestCand, moveOf, valuesOf, type EpsCand } from './values'
 
 // Per-hand rating of our own play from Epsilon's values: where we stood at
 // each decision (best value on offer, also as P(1st) / P(not last)) and what
@@ -58,9 +58,9 @@ export function handCtx(events: Tagged<MjaiEvent>[], ourSeat: number | null, pla
   return start && ourSeat != null ? ctxOf(start, ourSeat, players) : null
 }
 
-const rated = (ctx: Ctx | null, v: number) => {
-  const r = ctx ? ratesFor(ctx, v) : null
-  return { v, first: r?.first ?? null, avoid: r?.avoid ?? null, rank: r?.rank ?? null }
+const rated = (ctx: Ctx | null, c: EpsCand) => {
+  const r = ratesOf(ctx, c)
+  return { v: c.v as number, first: r?.first ?? null, avoid: r?.avoid ?? null, rank: r?.rank ?? null }
 }
 
 /** The current hand's rating, or null before its start_kyoku. */
@@ -77,18 +77,18 @@ export function rateHand(
   // Every decision with values is a point; the ones we can match to the move
   // we made also carry what that move was worth.
   const steps = buildTrack(events, responses, ourSeat)
-  const playedAt = new Map<number, number>()
+  const playedAt = new Map<number, EpsCand>()
   for (const s of steps) {
     if (s.valuesSeq == null || !s.values) continue
-    const v = valueOfMove(s.values, s.ours)
-    if (v != null) playedAt.set(s.valuesSeq, v)
+    const c = moveOf(s.values, s.ours)
+    if (c != null) playedAt.set(s.valuesSeq, c)
   }
 
   const points: ValuePoint[] = []
   for (const r of responses) {
     if (r._seq <= start._seq) continue
     const vals = valuesOf(r)
-    const best = vals ? bestValue(vals) : null
+    const best = vals ? bestCand(vals) : null
     if (best == null) continue
     const pv = playedAt.get(r._seq)
     points.push({ seq: r._seq, ...rated(ctx, best), played: pv != null ? rated(ctx, pv) : null })
@@ -122,14 +122,14 @@ export function rateHand(
 /** The cost of one track step, or null when it can't be rated. */
 export function stepLoss(step: Pick<TrackStep, 'values' | 'ours'>, ctx: Ctx | null): Loss | null {
   if (!step.values) return null
-  const best = bestValue(step.values)
-  const played = valueOfMove(step.values, step.ours)
+  const best = bestCand(step.values)
+  const played = moveOf(step.values, step.ours)
   if (best == null || played == null) return null
-  const v = Math.max(0, best - played)
-  if (!ctx) return { v, first: null, avoid: null, rank: null }
-  if (v === 0) return { v, first: 0, avoid: 0, rank: 0 }
-  const b = ratesFor(ctx, best)
-  const p = ratesFor(ctx, played)
+  const v = Math.max(0, (best.v as number) - (played.v as number))
+  if (best === played) return { v: 0, first: 0, avoid: 0, rank: 0 }
+  const b = ratesOf(ctx, best)
+  const p = ratesOf(ctx, played)
+  if (!b || !p) return { v, first: null, avoid: null, rank: null }
   const gain = (x: number | null, y: number | null) => (x != null && y != null ? Math.max(0, x - y) : null)
   return { v, first: gain(b.first, p.first), avoid: gain(b.avoid, p.avoid), rank: Math.max(0, p.rank - b.rank) }
 }

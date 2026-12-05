@@ -5,9 +5,9 @@ import { Bar, Risk } from './bits'
 import { Section, Tile } from './Tile'
 import { useAnalysis, useDecision } from '@/lib/battle/useBattle'
 import type { ActionKind } from '@/lib/battle/actions'
-import { valueOfCandidate, valueOfMove, valuesOf } from '@/lib/battle/values'
+import { candidateOf, moveOf, valuesOf } from '@/lib/battle/values'
 import { handCtx } from '@/lib/battle/rating'
-import { ratesFor } from '@/lib/battle/standing'
+import { ratesOf } from '@/lib/battle/standing'
 import { useGameStore, useNumPlayers } from '@/stores/gameStore'
 import { useNotifyStore } from '@/stores/notifyStore'
 import { plain, resultFor } from '@/lib/battle/tiles'
@@ -26,10 +26,14 @@ type Row = {
   risk: number | null
   /** Epsilon's value of this option; null: none. */
   v: number | null
+  /** P(finish 1st..last) after this option, from the rank head. */
+  rank?: number[]
 }
 
 const MAX_ROWS = 7
 const kfmt = (n: number) => Math.round(n).toLocaleString()
+
+const worth = (c: { v: number | null; rank?: number[] } | null) => ({ v: c?.v ?? null, rank: c?.rank })
 
 function riskAt(a: AnalysisResult | null, tile?: string): number | null {
   if (!a || !tile) return null
@@ -62,7 +66,7 @@ function useRows(): Row[] {
         prob: c.prob,
         r: tile ? resultFor(a, tile) : null,
         risk: riskAt(a, tile),
-        v: vals ? valueOfCandidate(vals, c) : null,
+        ...worth(vals ? candidateOf(vals, c) : null),
       })
     }
     if (a?.state === 'discard14' && a.hand14) {
@@ -78,7 +82,7 @@ function useRows(): Row[] {
           prob: null,
           r: c.result,
           risk: riskAt(a, c.discard),
-          v: vals ? valueOfMove(vals, { type: 'dahai', pai: c.discard }) : null,
+          ...worth(vals ? moveOf(vals, { type: 'dahai', pai: c.discard }) : null),
         })
       }
     }
@@ -143,7 +147,7 @@ export function CandidateTable({ className }: { className?: string }) {
   // Each option's expected final rank, as a change from the AI's best option
   // (+ = a worse finish on average).
   const rankGap = useMemo(() => {
-    const ranks = rows.map((r) => (r.v != null && ctx ? ratesFor(ctx, r.v).rank : null))
+    const ranks = rows.map((r) => (r.v != null || r.rank ? (ratesOf(ctx, r)?.rank ?? null) : null))
     const known = ranks.filter((x): x is number => x != null)
     const best = known.length ? Math.min(...known) : null
     return ranks.map((x) => (x != null && best != null ? x - best : null))

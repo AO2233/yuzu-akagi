@@ -73,6 +73,10 @@ pub struct Candidate {
     /// Value estimate (utility units), when the policy reports one.
     #[serde(default)]
     pub v: Option<f32>,
+    /// P(finish 1st..last) after this action, when the sidecar has a rank head
+    /// (`rank-head-{4,3}p.bin` beside the snapshot).
+    #[serde(default)]
+    pub rank: Option<Vec<f32>>,
 }
 
 /// The sidecar's answer for one decision: every legal action it saw, in its
@@ -606,6 +610,9 @@ pub fn values_json(r: &Ranked) -> Option<Value> {
             }
             o.insert("p".into(), json!(c.p));
             o.insert("v".into(), json!(c.v));
+            if let Some(r) = &c.rank {
+                o.insert("rank".into(), json!(r));
+            }
             Value::Object(o)
         })
         .collect();

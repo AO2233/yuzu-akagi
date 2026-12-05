@@ -7,7 +7,7 @@ import { useNotifyStore } from './notifyStore'
 // only the last ~two hands of events, so each hand's rating is kept here as
 // it is played and the list is cleared when a new game starts.
 
-/** How the rating reads Epsilon's values: rank chances (4p only) or expected rank. */
+/** How the rating reads Epsilon's values: rank chances or expected rank. */
 export type RatingMode = 'prob' | 'exp'
 
 const MODE_KEY = 'akagi.battle.ratingMode'
@@ -24,7 +24,7 @@ type RatingStore = {
   /** Seq of the start_game these hands belong to (null: not seen yet). */
   game: number | null
   hands: HandRating[]
-  /** The mode picked; 3p always reads as 'exp' (see `useRatingMode`). */
+  /** The mode picked; reads as 'exp' while there are no rates (see `useRatingMode`). */
   mode: RatingMode
 }
 
@@ -39,11 +39,20 @@ export function setRatingMode(mode: RatingMode) {
   }
 }
 
-/** The mode in effect: rank chances need a 4p table, so 3p is always 'exp'. */
+/**
+ * Whether rank chances are available: always in 4p (the fallback places the
+ * value on a score spread), in 3p only from the sidecar's rank head.
+ */
+export function useHasRates(): boolean {
+  const n = useGameStore((s) => s.game?.num_players ?? 4)
+  const has = useRatingStore((s) => s.hands.some((h) => h.points.some((p) => p.first != null)))
+  return n !== 3 || has
+}
+
+/** The mode in effect: 'exp' while rank chances are unavailable. */
 export function useRatingMode(): RatingMode {
   const mode = useRatingStore((s) => s.mode)
-  const n = useGameStore((s) => s.game?.num_players ?? 4)
-  return n === 3 ? 'exp' : mode
+  return useHasRates() ? mode : 'exp'
 }
 
 function sync() {

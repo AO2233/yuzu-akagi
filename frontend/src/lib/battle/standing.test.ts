@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { expectedRank, handsLeft, normalCdf, rankDist, ratesFor, shiftFor, type Ctx } from './standing'
+import { expectedRank, handsLeft, normalCdf, rankDist, ratesFor, ratesOf, shiftFor, type Ctx } from './standing'
 
 const U4 = [2 / 3, 1 / 3, 0, -1]
 const utility = (d: number[]) => d.reduce((s, p, r) => s + p * U4[r], 0)
@@ -55,5 +55,20 @@ describe('standing', () => {
     const ctx: Ctx = { players: 3, scores: [35000, 35000, 35000], seat: 1, hands: 6 }
     expect(ratesFor(ctx, 0.4)).toEqual({ first: null, avoid: null, rank: 1.6 })
     expect(expectedRank(3, -1)).toBe(3)
+  })
+
+  it('reads the rank head when the option carries one', () => {
+    const r = ratesOf(leading, { v: -0.2, rank: [0.95, 0.04, 0.01, 0] })!
+    expect(r.first).toBeCloseTo(0.95, 9)
+    expect(r.avoid).toBeCloseTo(1, 9)
+    expect(r.rank).toBeCloseTo(1.06, 9)
+    // 3p gets rates too
+    const ctx3: Ctx = { players: 3, scores: [35000, 35000, 35000], seat: 1, hands: 6 }
+    const r3 = ratesOf(ctx3, { v: 0, rank: [0.5, 0.3, 0.2] })!
+    expect(r3.avoid).toBeCloseTo(0.8, 9)
+    expect(r3.rank).toBeCloseTo(1.7, 9)
+    // a head of the wrong width falls back to the value
+    expect(ratesOf(leading, { v: 0.1, rank: [0.5, 0.5] })).toEqual(ratesFor(leading, 0.1))
+    expect(ratesOf(null, { v: 0.1 })).toBeNull()
   })
 })

@@ -1,7 +1,18 @@
 import type { MjaiEvent } from '@/types'
+import type { EpsCand } from './values'
 
-// From Epsilon's value to an expected final rank and, in 4p, to "chance of
-// 1st" and "chance of avoiding last".
+// Where an option leaves us: expected final rank, "chance of 1st" and
+// "chance of avoiding last".
+//
+// Preferred source: the sidecar's rank head (`EpsCand.rank`), a model trained
+// on self-play final ranks from Prism's own hidden state and the table. It is
+// calibrated in every round (S4 dealer with a big lead reads ~99%, not ~1%)
+// and does not jump on a win or reset at the next deal.
+//
+// Fallback, when the rank head is missing: the old placement of Prism's value
+// on a score spread, below. Prism's value is a *relative* advantage over the
+// other options (shifted so options average to 0), not the whole game's
+// expected utility, so this fallback is only right in its ordering.
 //
 // A value is the expected final-rank utility of the whole game (4p: 2/3,
 // 1/3, 0, -1 for 1st..4th; 3p: 1, 0, -1), so it already carries the score
@@ -175,7 +186,23 @@ export function expectedRank(players: Players, v: number, dist?: number[]): numb
   return (dist ?? []).reduce((s, p, r) => s + p * (r + 1), 0)
 }
 
-/** Where a position Epsilon values at `v` leaves us. */
+/** Rates from a final-rank distribution (index 0 = 1st). */
+export function ratesOfDist(dist: number[]): Rates {
+  return {
+    first: dist[0],
+    avoid: 1 - dist[dist.length - 1],
+    rank: dist.reduce((s, p, r) => s + p * (r + 1), 0),
+  }
+}
+
+/** Where an option leaves us: its rank-head distribution if present, else the value fallback. */
+export function ratesOf(ctx: Ctx | null, cand: Pick<EpsCand, 'v' | 'rank'>): Rates | null {
+  if (cand.rank && ctx && cand.rank.length === ctx.players) return ratesOfDist(cand.rank)
+  if (cand.rank && !ctx && (cand.rank.length === 3 || cand.rank.length === 4)) return ratesOfDist(cand.rank)
+  return ctx && typeof cand.v === 'number' ? ratesFor(ctx, cand.v) : null
+}
+
+/** Where a position Epsilon values at `v` leaves us (fallback without a rank head). */
 export function ratesFor(ctx: Ctx, v: number): Rates {
   if (ctx.players === 3) return { first: null, avoid: null, rank: expectedRank(3, v) }
   const d = rankDist(ctx, shiftFor(ctx, v))
