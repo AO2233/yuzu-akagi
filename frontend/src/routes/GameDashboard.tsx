@@ -16,8 +16,10 @@ const BOT_DISABLED_TOAST_ID = 'bot-disabled-warning'
 // The Game page, terminal style: data only, laid out for a second screen.
 //   main  — the AI's pick, the hand (AI% over, risk under each tile), every
 //           option as a flow (AI% → shanten → acceptance → win → value → risk),
-//           then this hand's log filling the rest of the column
-//   rail  — standing and opponents
+//           the rating, then this hand's log filling the rest of the column
+//   rail  — opponents, then the standing
+// Sections keep their height as the hand changes (the table reserves its
+// rows), so nothing below them jumps from one decision to the next.
 // The page is a size container: below 64rem the rail drops under the main
 // column and everything scrolls as one; the table sheds its acceptance tiles
 // when its own column narrows.
@@ -50,12 +52,12 @@ export function GameDashboard() {
             <Decision />
             <HandRow />
             <CandidateTable />
-            <Feed className="min-h-48 flex-1" />
+            <Rating />
+            <Feed className="min-h-56 flex-1" />
           </div>
           <aside className="grid min-w-0 grid-cols-1 content-start gap-3 @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:overflow-y-auto">
-            <Rating />
-            <Situation />
             <Opponents />
+            <Situation />
           </aside>
         </div>
       </div>

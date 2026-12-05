@@ -136,3 +136,24 @@ pub fn history_bus() -> HistoryBus {
     let (tx, _rx) = broadcast::channel(STATUS_CAPACITY);
     tx
 }
+
+/// Our final-rank chances at an event between our own decisions: right after
+/// another seat's discard we cannot call (Epsilon's rank head reading a pass).
+/// Decisions carry theirs in the bot response's `meta.values`.
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct Standing {
+    /// The discard it follows.
+    pub actor: u8,
+    pub pai: String,
+    /// P(1st)..P(last).
+    pub rank: Vec<f32>,
+}
+
+pub type StandingBus = broadcast::Sender<Standing>;
+
+/// One process-wide bus: written by the bot manager, forwarded to the
+/// webviews as `standing`.
+pub fn standing_bus() -> &'static StandingBus {
+    static BUS: std::sync::OnceLock<StandingBus> = std::sync::OnceLock::new();
+    BUS.get_or_init(|| broadcast::channel(DEFAULT_CAPACITY).0)
+}

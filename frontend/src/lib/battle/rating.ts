@@ -1,5 +1,5 @@
-import type { BotResponse, MjaiEvent } from '@/types'
-import { ctxOf, ratesOf, type Ctx, type Players } from './standing'
+import type { BotResponse, MjaiEvent, Standing } from '@/types'
+import { ctxOf, ratesOf, ratesOfDist, type Ctx, type Players } from './standing'
 import { buildTrack, type TrackStep } from './track'
 import { bestCand, eastOnlyOf, moveOf, valuesOf, type EpsCand } from './values'
 
@@ -19,7 +19,24 @@ export type ValuePoint = {
   /** Expected final rank (1-based); null without a table. */
   rank: number | null
   /** What we actually played, same units; null when it couldn't be matched. */
-  played: Omit<ValuePoint, 'seq' | 'played'> | null
+  played: Omit<ValuePoint, 'seq' | 'played' | 'turn' | 'called'> | null
+  /** Our turn (after our draw), not a response to another seat's tile. */
+  turn: boolean
+  /** We called (chi / pon / kan) at this response: our next turn follows
+   * the call, not a draw. */
+  called: boolean
+}
+
+/** Our standing between two decisions (after another seat's discard). */
+export type StandingPoint = {
+  seq: number
+  /** The discard it follows. */
+  actor: number
+  pai: string
+  v: null
+  first: number | null
+  avoid: number | null
+  rank: number | null
 }
 
 /** What a move cost against the AI's best: utility and both rates (all ≥ 0). */
@@ -33,6 +50,8 @@ export type HandRating = {
   honba: number
   /** Best value at each decision, in order. */
   points: ValuePoint[]
+  /** Standings read between our decisions, in order. */
+  standings: StandingPoint[]
   /** Decisions we could rate (had values and a matchable move). */
   rated: number
   /** Decisions in the hand (followed or not). */
@@ -74,6 +93,7 @@ export function rateHand(
   responses: Tagged<BotResponse>[],
   ourSeat: number | null,
   players: Players,
+  standings: Tagged<Standing>[] = [],
 ): HandRating | null {
   const start = lastStart(events)
   if (!start || ourSeat == null) return null
@@ -96,8 +116,20 @@ export function rateHand(
     const best = vals ? bestCand(vals) : null
     if (best == null) continue
     const pv = playedAt.get(r._seq)
-    points.push({ seq: r._seq, ...rated(ctx, best), played: pv != null ? rated(ctx, pv) : null })
+    points.push({
+      seq: r._seq,
+      ...rated(ctx, best),
+      played: pv != null ? rated(ctx, pv) : null,
+      turn: !vals!.cands.some((c) => c.type === 'none'),
+      called: pv != null && ['chi', 'pon', 'daiminkan'].includes(pv.type),
+    })
   }
+  const between: StandingPoint[] = standings
+    .filter((s) => s._seq > start._seq && s.rank.length > 0)
+    .map((s) => {
+      const r = ratesOfDist(s.rank)
+      return { seq: s._seq, actor: s.actor, pai: s.pai, v: null, first: r.first, avoid: r.avoid, rank: r.rank }
+    })
 
   const loss: Loss = { v: 0, first: 0, avoid: 0, rank: 0 }
   let n = 0
@@ -117,6 +149,7 @@ export function rateHand(
     kyoku: start.kyoku,
     honba: start.honba,
     points,
+    standings: between,
     rated: n,
     decisions: steps.length,
     deviations: steps.filter((s) => !s.followed).length,

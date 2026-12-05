@@ -31,6 +31,7 @@ fn main() {
     println!("{players}p, seat {seat}, sidecar ready in {:.1}s", t0.elapsed().as_secs_f64());
 
     let (mut rated, mut asked, mut slowest) = (0, 0, Duration::ZERO);
+    let (mut stood, mut others, mut slowest_standing) = (0, 0, Duration::ZERO);
     let mut round = String::new();
     for line in text.lines() {
         let Some(ev) = parse_line(line, players) else { continue };
@@ -38,7 +39,22 @@ fn main() {
             round = format!("{bakaze:?}{kyoku} {scores:?}");
         }
         let ours = matches!(&ev, MjaiEvent::Tsumo { actor, .. } if *actor as u8 == seat);
+        let their_discard = matches!(&ev, MjaiEvent::Dahai { actor, .. } if *actor as u8 != seat);
         shadow.note(ev);
+        if their_discard {
+            // As the bot manager does: our standing after another seat's
+            // discard (None when we could call it: that is a decision).
+            others += 1;
+            let t = Instant::now();
+            let s = shadow.standing();
+            slowest_standing = slowest_standing.max(t.elapsed());
+            if let Some(rank) = s {
+                stood += 1;
+                if stood % 40 == 1 {
+                    println!("{round:40} standing after a discard: {rank:?}");
+                }
+            }
+        }
         if !ours {
             continue;
         }
@@ -64,5 +80,6 @@ fn main() {
         }
     }
     println!("rated {rated} of {asked} draws; slowest answer {slowest:?}");
+    println!("standings after {stood} of {others} discards of the others; slowest {slowest_standing:?}");
     assert!(rated > 0, "no decision was rated");
 }

@@ -56,7 +56,7 @@ export function useRatingMode(): RatingMode {
 }
 
 function sync() {
-  const { events, responses } = useNotifyStore.getState()
+  const { events, responses, standings } = useNotifyStore.getState()
   const g = useGameStore.getState().game
   const ourSeat = g?.our_seat ?? null
   const players = g?.num_players === 3 ? 3 : 4
@@ -68,7 +68,7 @@ function sync() {
       break
     }
   }
-  const hand = rateHand(events, responses, ourSeat, players)
+  const hand = rateHand(events, responses, ourSeat, players, standings)
 
   useRatingStore.setState((s) => {
     let hands = s.hands
@@ -86,7 +86,7 @@ function sync() {
 }
 
 useNotifyStore.subscribe((s, prev) => {
-  if (s.events !== prev.events || s.responses !== prev.responses) sync()
+  if (s.events !== prev.events || s.responses !== prev.responses || s.standings !== prev.standings) sync()
 })
 // Our seat or the player count can land after the hand's events.
 useGameStore.subscribe((s, prev) => {

@@ -821,7 +821,22 @@
       "loss": "Our losses",
       "loss_hint": "Summed over our moves: the AI's best option minus the move we played, in the same unit. Only this part is on us.",
       "value_hint": "Expected final rank of the position: {{base}}. Each option shows how choosing it changes that (− = finishes better, + = worse). The order is the AI's.",
-      "value": "Rank effect"
+      "value": "Rank effect",
+      "cause": {
+        "choice": "Choice",
+        "play": "Play",
+        "draw": "Draws",
+        "others": "Others",
+        "settle": "Settle"
+      },
+      "cause_hint": {
+        "choice": "What your choices changed against the AI's best (0 when you follow the AI)",
+        "play": "What the game did between your decisions (draws and the others' moves)",
+        "draw": "What your draws changed",
+        "others": "What the others' discards, riichi and calls changed",
+        "settle": "Between hands: the points of wins and draws"
+      },
+      "even": "even"
     }
   }
 }

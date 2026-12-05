@@ -1,12 +1,13 @@
 import { useTranslation } from 'react-i18next'
 import { pct, pp } from '@/lib/battle/standing'
-import type { Loss, ValuePoint } from '@/lib/battle/rating'
+import type { Loss } from '@/lib/battle/rating'
+import type { Reading } from '@/lib/battle/trace'
 import type { RatingMode } from '@/stores/ratingStore'
 
 /** One number the rating tracks, read off a decision's point. */
 export type Series = {
   label: string
-  get: (p: ValuePoint) => number | null
+  get: (p: Reading) => number | null
   /** What a move off the AI cost in this unit (≥ 0), from the move's loss. */
   cost: (l: Loss) => number | null
   /** Higher is better (rates) or lower is (rank). */
@@ -43,7 +44,7 @@ export function useSeries(mode: RatingMode, n: number): Series[] {
       },
     ]
   }
-  const rate = (label: string, get: (p: ValuePoint) => number | null, cost: (l: Loss) => number | null, stroke: string, text: string): Series => ({
+  const rate = (label: string, get: (p: Reading) => number | null, cost: (l: Loss) => number | null, stroke: string, text: string): Series => ({
     label,
     get,
     cost,

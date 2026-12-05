@@ -170,7 +170,7 @@ export function CandidateTable({ className }: { className?: string }) {
 
   const th = 'px-2 pb-1.5 font-sans text-[11px] font-normal text-muted-foreground'
   return (
-    <Section title={t('battle.sec.compare')} className={className}>
+    <Section title={t('battle.sec.compare')} className={className} bodyClassName="min-h-[20.5rem]">
       {rows.length === 0 ? (
         <p className="py-3 font-mono text-sm text-muted-foreground">—</p>
       ) : (

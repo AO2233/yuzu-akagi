@@ -81,6 +81,9 @@ pub struct BotManager {
     /// each decision in parallel with the runner, its values merged into the
     /// response's `meta.values`. `None` when Epsilon isn't installed.
     shadow: Option<Arc<std::sync::Mutex<native_bot::epsilon::Shadow>>>,
+    /// Whether the shadow also rates our decisions (the bot doesn't itself);
+    /// either way it reads our standing between decisions.
+    shadow_rates: bool,
     /// Events seen since the last `react()` call.
     pending: Vec<MjaiEvent>,
     /// Bot's seat in the current game; set on `start_game`.
@@ -143,6 +146,7 @@ impl BotManager {
             game_num_players: 4,
             runner: None,
             shadow: None,
+            shadow_rates: false,
             pending: Vec::new(),
             actor_id: None,
             drop_next_own_reach: false,
@@ -267,7 +271,8 @@ impl BotManager {
                     .native_model_for(*num_players)
                     .is_epsilon();
             // (Unit tests never start the real sidecar.)
-            self.shadow = if self_rated || cfg!(test) {
+            self.shadow_rates = !self_rated;
+            self.shadow = if cfg!(test) {
                 None
             } else {
                 native_bot::epsilon::Shadow::new(*num_players, *seat, east_only)
@@ -289,6 +294,25 @@ impl BotManager {
                 }
                 Ok(None) => {}
                 Err(e) => debug!("bot manager: shadow skips an event: {e:#}"),
+            }
+            // Between our decisions the standing still moves: read it after
+            // every discard of another seat (a few ms; awaited so it stays
+            // in order with the events).
+            if let MjaiEvent::Dahai { actor, pai, .. } = &event {
+                if Some(*actor) != self.actor_id {
+                    let shadow = shadow.clone();
+                    let read = tokio::task::spawn_blocking(move || {
+                        shadow.lock().ok().and_then(|mut s| s.standing())
+                    })
+                    .await;
+                    if let Ok(Some(rank)) = read {
+                        let _ = crate::event_bus::standing_bus().send(crate::event_bus::Standing {
+                            actor: *actor,
+                            pai: pai.clone(),
+                            rank,
+                        });
+                    }
+                }
             }
         }
 
@@ -356,7 +380,7 @@ impl BotManager {
         let started = Instant::now();
         // Epsilon's rating runs beside the runner, so it adds no latency to
         // the move unless it is the slower of the two.
-        let rating = self.shadow.clone().map(|shadow| {
+        let rating = self.shadow.clone().filter(|_| self.shadow_rates).map(|shadow| {
             tokio::task::spawn_blocking(move || shadow.lock().ok().and_then(|mut s| s.values()))
         });
         let mut resp = match runner.react(&batch).await {

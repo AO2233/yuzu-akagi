@@ -19,6 +19,7 @@ import type {
   GameStateSnapshot,
   Hand13Result,
   MjaiEvent,
+  Standing,
 } from '@/types'
 
 const US = 1
@@ -66,7 +67,38 @@ const accept = (pairs: Record<string, number>, next = 20) => ({
   next_shanten_waits_count: counts(Object.fromEntries(Object.keys(pairs).map((t, i) => [t, next - (i % 4) * 2]))),
 })
 
+/**
+ * `?mock=replay[&at=N]`: a recorded game (events and bot responses, values and
+ * rank chances included) streamed into the stores as if live, up to item N.
+ * The fixture is local only (`src/dev/replay.local.json`, gitignored).
+ */
+async function installReplay() {
+  const files = import.meta.glob('./replay.local.json')
+  const load = files['./replay.local.json']
+  if (!load) {
+    console.warn('mock=replay needs src/dev/replay.local.json')
+    return
+  }
+  const items = ((await load()) as { default: { e?: MjaiEvent; r?: BotResponse; s?: Standing }[] }).default
+  const at = Number(new URLSearchParams(location.search).get('at') ?? items.length)
+  const start = items.find((x) => x.e?.type === 'start_game')?.e as { id?: number; num_players?: number } | undefined
+  const g = useGameStore.getState().game
+  if (g) useGameStore.getState().setGame({ ...g, our_seat: start?.id ?? 0, num_players: start?.num_players ?? 4 })
+  const notify = useNotifyStore.getState()
+  for (const x of items.slice(0, at)) {
+    if (x.e) notify.pushEvent(x.e)
+    if (x.r) notify.pushResponse(x.r)
+    if (x.s) notify.pushStanding(x.s)
+  }
+}
+
 export function installMock(kind: string) {
+  if (kind === 'replay') {
+    installMock('battle-late')
+    useNotifyStore.setState({ events: [], responses: [], standings: [] })
+    void installReplay()
+    return
+  }
   const late = kind === 'battle-late'
   const tehai = ['2m', '3m', '4m', '5m', '7m', '8m', '4p', '5p', '9p', '3s', '4s', '5s', 'E', 'E']
   const game: GameStateSnapshot = {

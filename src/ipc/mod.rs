@@ -35,6 +35,7 @@
 //! | `analysis-result`  | `analysis::AnalysisResult`    |
 //! | `history-recorded` | `schema::HistoryEvent`        |
 //! | `overlay-config`   | `config::OverlayConfig`       |
+//! | `standing`         | `event_bus::Standing`         |
 //!
 //! All of the above are broadcast to every webview, which is what lets the
 //! [`overlay`] window render suggestions without any dedicated plumbing.
@@ -68,6 +69,11 @@ fn spawn_forwarders<R: Runtime>(app: AppHandle<R>, state: AppState) {
         "bot-response",
     );
     forward(app.clone(), state.notify_bus.subscribe(), "notify");
+    forward(
+        app.clone(),
+        crate::event_bus::standing_bus().subscribe(),
+        "standing",
+    );
     forward(
         app.clone(),
         state.analysis_bus.subscribe(),

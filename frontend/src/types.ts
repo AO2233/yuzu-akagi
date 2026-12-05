@@ -22,6 +22,10 @@ export type MjaiEvent =
 
 export type BotResponse = MjaiEvent & { meta?: Record<string, unknown> }
 
+/** Our final-rank chances right after another seat's discard we could not
+ * call (Epsilon's rank head; between our own decisions). */
+export type Standing = { actor: number; pai: string; rank: number[] }
+
 /** Bot-driven custom display payload, attached on `meta.show`.
  *  Schema is intentionally generic so a single tile can render top-N
  *  actions, opponent reads, yaku breakdowns, etc. — bots decide the

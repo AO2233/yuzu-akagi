@@ -1,14 +1,17 @@
 import { create } from 'zustand'
-import type { BotResponse, MjaiEvent, Notification } from '@/types'
+import type { BotResponse, MjaiEvent, Notification, Standing } from '@/types'
 
 type Tagged<T> = T & { _ts: number; _seq: number }
 
 type NotifyStore = {
   events: Tagged<MjaiEvent>[]
   responses: Tagged<BotResponse>[]
+  /** Standings between our decisions, in the same seq order as the events. */
+  standings: Tagged<Standing>[]
   notifications: Tagged<Notification>[]
   pushEvent: (e: MjaiEvent) => void
   pushResponse: (r: BotResponse) => void
+  pushStanding: (s: Standing) => void
   pushToast: (n: Notification) => void
   clearToasts: () => void
 }
@@ -29,6 +32,7 @@ const trim = <T>(arr: T[], max: number) =>
 export const useNotifyStore = create<NotifyStore>((set) => ({
   events: [],
   responses: [],
+  standings: [],
   notifications: [],
 
   pushEvent: (e) =>
@@ -36,6 +40,9 @@ export const useNotifyStore = create<NotifyStore>((set) => ({
 
   pushResponse: (r) =>
     set((s) => ({ responses: trim([...s.responses, tag(r)], MAX_RESPONSES) })),
+
+  pushStanding: (st) =>
+    set((s) => ({ standings: trim([...s.standings, tag(st)], MAX_EVENTS) })),
 
   pushToast: (n) =>
     set((s) => {

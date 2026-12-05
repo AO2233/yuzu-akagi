@@ -3,6 +3,7 @@ import { HAS_TAURI, invoke, listen } from '@/lib/tauri'
 import type {
   AnalysisResult,
   BotResponse,
+  Standing,
   BotStatus,
   CaptureStatus,
   GameRecord,
@@ -125,6 +126,10 @@ export function useTauriBridge() {
 
     listen<BotResponse>('bot-response', (r) => {
       useNotifyStore.getState().pushResponse(r)
+    }).then((u) => unlistens.push(u))
+
+    listen<Standing>('standing', (s) => {
+      useNotifyStore.getState().pushStanding(s)
     }).then((u) => unlistens.push(u))
 
     // The overlay window can turn itself off (its × button). Mirror that back

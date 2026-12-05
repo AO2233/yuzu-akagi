@@ -572,6 +572,31 @@ impl Session {
         })
     }
 
+    /// Our final-rank chances right now, when we have no decision of our own:
+    /// right after another seat's discard we cannot call, read as a pass.
+    /// `None` when there is nothing to read (a decision of ours is pending,
+    /// the last event was not such a discard, no rank head) or on failure.
+    pub fn standing(&mut self) -> Option<Vec<f32>> {
+        if self.dead || !self.open() {
+            return None;
+        }
+        let events = std::mem::take(&mut self.pending);
+        let Some((reply, generation)) = request(
+            json!({"op": "standing", "sid": self.sid, "events": events}),
+            DECIDE_TIMEOUT,
+        ) else {
+            self.dead = true;
+            return None;
+        };
+        if Some(generation) != self.opened || reply.get("ok") != Some(&Value::Bool(true)) {
+            let error = reply.get("error").cloned().unwrap_or_default();
+            tracing::warn!("epsilon: session {} failed: {error}", self.sid);
+            self.dead = true;
+            return None;
+        }
+        serde_json::from_value(reply.get("rank")?.clone()).ok()
+    }
+
     /// Open the session on the sidecar if it is ready and this session is not
     /// open yet; a late open replays the current hand so far.
     fn open(&mut self) -> bool {
@@ -654,6 +679,12 @@ impl Shadow {
     pub fn values(&mut self) -> Option<Value> {
         let ranked = self.session.decide()?;
         values_json(&ranked)
+    }
+
+    /// Our final-rank chances after another seat's discard we cannot call
+    /// ([`Session::standing`]); `None` when there is nothing to read.
+    pub fn standing(&mut self) -> Option<Vec<f32>> {
+        self.session.standing()
     }
 }
 
