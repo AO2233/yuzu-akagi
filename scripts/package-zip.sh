@@ -14,6 +14,8 @@
 #
 # Usage:
 #   scripts/package-zip.sh <target-triple>
+#   PKG_NAME=yuzu PKG_VERSION=0.1.0 scripts/package-zip.sh <target-triple>
+#     (name / version of the zip and its folder; default akagi-<Cargo version>)
 #
 # Prerequisites:
 #   1. Binary built into target/<triple>/release/akagi[.exe]
@@ -46,7 +48,7 @@ case "$TARGET" in
     ;;
 esac
 
-PKG="akagi-${VERSION}-${OS}-${ARCH}"
+PKG="${PKG_NAME:-akagi}-${PKG_VERSION:-$VERSION}-${OS}-${ARCH}"
 STAGE_ROOT="$ROOT/dist/staging"
 STAGE="$STAGE_ROOT/$PKG"
 ARCHIVE="$ROOT/dist/${PKG}.zip"
