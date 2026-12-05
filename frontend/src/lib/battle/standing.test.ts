@@ -71,4 +71,11 @@ describe('standing', () => {
     expect(ratesOf(leading, { v: 0.1, rank: [0.5, 0.5] })).toEqual(ratesFor(leading, 0.1))
     expect(ratesOf(null, { v: 0.1 })).toBeNull()
   })
+
+  it('reads an east-only game as the south half of a hanchan', () => {
+    expect(handsLeft(4, 'E', 1, true)).toBe(handsLeft(4, 'S', 1))
+    expect(handsLeft(4, 'E', 4, true)).toBe(1)
+    expect(handsLeft(3, 'E', 3, true)).toBe(handsLeft(3, 'S', 3))
+    expect(handsLeft(4, 'S', 1, true)).toBe(1) // overtime
+  })
 })

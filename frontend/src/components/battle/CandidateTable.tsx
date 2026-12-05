@@ -143,7 +143,11 @@ export function CandidateTable({ className }: { className?: string }) {
   const n = useNumPlayers()
   const events = useNotifyStore((s) => s.events)
   const us = useGameStore((s) => s.game?.our_seat ?? null)
-  const ctx = useMemo(() => handCtx(events, us, n === 3 ? 3 : 4), [events, us, n])
+  const d = useDecision()
+  const ctx = useMemo(
+    () => handCtx(events, us, n === 3 ? 3 : 4, d ? [d.response] : []),
+    [events, us, n, d],
+  )
   // Each option's expected final rank, as a change from the AI's best option
   // (+ = a worse finish on average).
   const rankGap = useMemo(() => {

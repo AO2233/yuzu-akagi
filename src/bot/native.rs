@@ -90,6 +90,11 @@ impl BotRunner for NativeBot {
             if let Some(ri) = convert::to_riichienv(ev)? {
                 self.engine.feed(ri);
             }
+            // The game's length, for Epsilon's rank head (default hanchan).
+            if let MjaiEvent::StartGame { game_meta, .. } = ev {
+                let east_only = game_meta.as_ref().and_then(|m| m.east_only());
+                self.engine.set_east_only(east_only.unwrap_or(false));
+            }
         }
 
         // These events close or postpone a decision; they do not open one.

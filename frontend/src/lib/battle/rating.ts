@@ -1,7 +1,7 @@
 import type { BotResponse, MjaiEvent } from '@/types'
 import { ctxOf, ratesOf, type Ctx, type Players } from './standing'
 import { buildTrack, type TrackStep } from './track'
-import { bestCand, moveOf, valuesOf, type EpsCand } from './values'
+import { bestCand, eastOnlyOf, moveOf, valuesOf, type EpsCand } from './values'
 
 // Per-hand rating of our own play from Epsilon's values: where we stood at
 // each decision (best value on offer, also as P(1st) / P(not last)) and what
@@ -53,9 +53,14 @@ function lastStart(events: Tagged<MjaiEvent>[]): Start | null {
 }
 
 /** The current hand's table for the rates, or null before its start_kyoku. */
-export function handCtx(events: Tagged<MjaiEvent>[], ourSeat: number | null, players: Players): Ctx | null {
+export function handCtx(
+  events: Tagged<MjaiEvent>[],
+  ourSeat: number | null,
+  players: Players,
+  responses: BotResponse[] = [],
+): Ctx | null {
   const start = lastStart(events)
-  return start && ourSeat != null ? ctxOf(start, ourSeat, players) : null
+  return start && ourSeat != null ? ctxOf(start, ourSeat, players, eastOnlyOf(responses)) : null
 }
 
 const rated = (ctx: Ctx | null, c: EpsCand) => {
@@ -72,7 +77,7 @@ export function rateHand(
 ): HandRating | null {
   const start = lastStart(events)
   if (!start || ourSeat == null) return null
-  const ctx = ctxOf(start, ourSeat, players)
+  const ctx = ctxOf(start, ourSeat, players, eastOnlyOf(responses))
 
   // Every decision with values is a point; the ones we can match to the move
   // we made also carry what that move was worth.

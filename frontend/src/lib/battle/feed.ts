@@ -100,7 +100,7 @@ export function buildFeed(
     }
   }
 
-  const ctx = handCtx(events, ourSeat, players)
+  const ctx = handCtx(events, ourSeat, players, responses)
   for (const s of buildTrack(events, responses, ourSeat)) {
     if (s.followed) continue
     out.push({

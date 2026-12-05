@@ -208,6 +208,14 @@ impl Engine {
         self.num_players
     }
 
+    /// Whether this game is east-only (tonpuu). Epsilon's rank head reads an
+    /// east-only game as a hanchan's south half; the default is hanchan.
+    pub fn set_east_only(&mut self, east_only: bool) {
+        if let Some(eps) = &mut self.eps {
+            eps.set_east_only(east_only);
+        }
+    }
+
     /// Drive one already-parsed mjai event through the engine.
     ///
     /// Sanma events are sanitized first: Tenhou sanma logs carry 4-element

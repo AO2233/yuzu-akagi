@@ -40,6 +40,25 @@ pub struct GameMeta {
     pub match_info: Option<MatchInfo>,
 }
 
+impl GameMeta {
+    /// Whether the game is east-only (tonpuu): Majsoul `match_mode` 1 / 11,
+    /// Tenhou `<GO type>` without the east-south bit (0x08). `None` when the
+    /// source doesn't say.
+    pub fn east_only(&self) -> Option<bool> {
+        match self.match_mode {
+            Some(1) | Some(11) => return Some(true),
+            Some(2) | Some(12) => return Some(false),
+            _ => {}
+        }
+        match &self.match_info {
+            Some(MatchInfo::Tenhou {
+                go_type: Some(t), ..
+            }) => Some(t & 0x08 == 0),
+            _ => None,
+        }
+    }
+}
+
 /// Why an in-process game-end event was emitted. The reason and standings are
 /// private metadata; every variant still serializes as `{"type":"end_game"}`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -227,6 +246,22 @@ impl MjaiEvent {
 mod tests {
     use super::*;
     use serde_json::{self, Value};
+
+    #[test]
+    fn east_only_from_majsoul_mode_and_tenhou_bits() {
+        let ms = |m| GameMeta { match_mode: Some(m), ..Default::default() };
+        assert_eq!(ms(1).east_only(), Some(true));
+        assert_eq!(ms(11).east_only(), Some(true));
+        assert_eq!(ms(2).east_only(), Some(false));
+        assert_eq!(ms(12).east_only(), Some(false));
+        let th = |t| GameMeta {
+            match_info: Some(MatchInfo::Tenhou { log_id: None, go_type: Some(t), lobby: None }),
+            ..Default::default()
+        };
+        assert_eq!(th(169).east_only(), Some(false)); // 0xA9: houou east-south
+        assert_eq!(th(161).east_only(), Some(true)); // 0xA1: houou east
+        assert_eq!(GameMeta::default().east_only(), None);
+    }
 
     /// Round-trip every event variant through JSON, asserting `type` is the
     /// first key in the serialized output and the value matches the spec.

@@ -21,14 +21,23 @@ export type EpsCand = {
   rank?: number[]
 }
 
-export type EpsValues = { greedy: number; cands: EpsCand[] }
+export type EpsValues = { greedy: number; cands: EpsCand[]; east_only?: boolean }
 
 export function valuesOf(r: BotResponse): EpsValues | null {
   const raw = r.meta?.values as Partial<EpsValues> | undefined
   if (!raw || !Array.isArray(raw.cands)) return null
   const cands = raw.cands.filter((c): c is EpsCand => !!c && typeof c.type === 'string')
   if (!cands.some((c) => typeof c.v === 'number')) return null
-  return { greedy: typeof raw.greedy === 'number' ? raw.greedy : 0, cands }
+  return { greedy: typeof raw.greedy === 'number' ? raw.greedy : 0, cands, east_only: raw.east_only === true }
+}
+
+/** Whether the game is east-only, as the latest response with values says (default: hanchan). */
+export function eastOnlyOf(responses: BotResponse[]): boolean {
+  for (let i = responses.length - 1; i >= 0; i--) {
+    const v = valuesOf(responses[i])
+    if (v) return v.east_only === true
+  }
+  return false
 }
 
 /** The option with the best value: where we stand with best play. */

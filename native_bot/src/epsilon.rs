@@ -85,6 +85,9 @@ pub struct Candidate {
 pub struct Ranked {
     pub cands: Vec<Candidate>,
     pub greedy: usize,
+    /// The game is east-only (as the session was told); the UI's fallback
+    /// rates need it to count the hands left.
+    pub east_only: bool,
 }
 
 struct Sidecar {
@@ -460,6 +463,8 @@ pub struct Session {
     /// errored is dead on the Java side too — both end Epsilon for this game.
     opened: Option<u64>,
     dead: bool,
+    /// East-only game (tonpuu): sent on `open` for the rank head.
+    east_only: bool,
     /// Every event of the game so far: replayed into a session opened late
     /// (the sidecar became ready mid-game).
     history: Vec<Value>,
@@ -475,7 +480,22 @@ impl Session {
             pending: Vec::new(),
             opened: None,
             dead: false,
+            east_only: false,
             history: Vec::new(),
+        }
+    }
+
+    /// Set the game's length. A session already open with the other length
+    /// is reopened (the hand so far is replayed).
+    pub fn set_east_only(&mut self, east_only: bool) {
+        if self.east_only == east_only {
+            return;
+        }
+        self.east_only = east_only;
+        if self.opened.is_some() {
+            let _ = request(json!({"op": "close", "sid": self.sid}), CONTROL_TIMEOUT);
+            self.sid = NEXT_SID.fetch_add(1, Ordering::Relaxed);
+            self.opened = None;
         }
     }
 
@@ -545,7 +565,11 @@ impl Session {
             .map(|g| g as usize)
             .filter(|&g| g < cands.len())
             .unwrap_or(0);
-        Some(Ranked { cands, greedy })
+        Some(Ranked {
+            cands,
+            greedy,
+            east_only: self.east_only,
+        })
     }
 
     /// Open the session on the sidecar if it is ready and this session is not
@@ -556,7 +580,13 @@ impl Session {
         }
         ensure_started();
         let Some((reply, generation)) = request(
-            json!({"op": "open", "sid": self.sid, "players": self.num_players, "seat": self.seat}),
+            json!({
+                "op": "open",
+                "sid": self.sid,
+                "players": self.num_players,
+                "seat": self.seat,
+                "east_only": self.east_only,
+            }),
             CONTROL_TIMEOUT,
         ) else {
             return false;
@@ -616,7 +646,7 @@ pub fn values_json(r: &Ranked) -> Option<Value> {
             Value::Object(o)
         })
         .collect();
-    Some(json!({ "greedy": r.greedy, "cands": cands }))
+    Some(json!({ "greedy": r.greedy, "cands": cands, "east_only": r.east_only }))
 }
 
 /// The riichi discard Epsilon would declare with: the played reach if that is

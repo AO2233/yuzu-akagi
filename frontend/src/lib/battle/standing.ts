@@ -57,13 +57,13 @@ export type Rates = {
 const WINDS = ['E', 'S', 'W', 'N']
 
 /**
- * Hands left including the current one, for a hanchan (the live feed does
- * not say east-only; Epsilon's values assume a hanchan too). West/north
- * overtime counts as 1.
+ * Hands left including the current one. An east-only game is read as a
+ * hanchan's south half (same hands left, same all-last and overtime), so its
+ * rounds are shifted by one wind. West/north overtime counts as 1.
  */
-export function handsLeft(players: Players, bakaze: string, kyoku: number): number {
+export function handsLeft(players: Players, bakaze: string, kyoku: number, eastOnly = false): number {
   const wind = Math.max(0, WINDS.indexOf(bakaze))
-  const round = wind * players + (kyoku - 1)
+  const round = wind * players + (kyoku - 1) + (eastOnly ? players : 0)
   const last = 2 * players - 1
   return Math.max(1, last + 1 - round)
 }
@@ -73,6 +73,7 @@ export function ctxOf(
   start: Extract<MjaiEvent, { type: 'start_kyoku' }>,
   seat: number,
   players: Players,
+  eastOnly = false,
 ): Ctx | null {
   const scores = start.scores?.slice(0, players) ?? []
   if (scores.length < players || !scores.every(Number.isFinite) || seat >= players) return null
@@ -80,7 +81,7 @@ export function ctxOf(
     players,
     scores,
     seat,
-    hands: handsLeft(players, start.bakaze, start.kyoku),
+    hands: handsLeft(players, start.bakaze, start.kyoku, eastOnly),
   }
 }
 
