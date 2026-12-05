@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Plus, Settings as SettingsIcon, RefreshCw, CheckCircle2, Trash2, FileArchive, Download } from 'lucide-react'
+import { Plus, Settings as SettingsIcon, RefreshCw, Trash2, FileArchive, Download, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
+import { Badge } from '@/components/ui/badge'
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -36,17 +37,16 @@ import { useBotStore } from '@/stores/botStore'
 import { useConfigStore } from '@/stores/configStore'
 import type { AppConfig, BotInfo, BotSettings } from '@/types'
 import { ManifestField } from '@/components/ManifestField'
-import { NativeModelSettings } from '@/components/NativeModelPicker'
-import { persistApiConfig } from '@/lib/nativeApi'
-import { NATIVE_3P, NATIVE_4P, isNativeBot } from '@/lib/nativeBots'
-import { EPSILON_VERSION, chosenModel, effectiveModel, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
-
-// The built-in bots have no directory, no manifest, and nothing to
-// install/configure/delete; names and the `isNativeBot` predicate come from
-// the shared `@/lib/nativeBots`.
-function nativeModes(name: string): string[] {
-  return name === NATIVE_3P ? ['3p'] : ['4p']
-}
+import { BotChoiceGrid } from '@/components/BotChoice'
+import { isNativeBot } from '@/lib/nativeBots'
+import {
+  applyChoice,
+  choiceName,
+  currentChoice,
+  useEpsilonStatus,
+  type BotChoice,
+  type Mode,
+} from '@/lib/nativeModel'
 
 export function Bots() {
   const { t } = useTranslation()
@@ -83,64 +83,44 @@ export function Bots() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
-  const setActive = async (mode: '4p' | '3p', name: string) => {
-    const current = mode === '3p' ? config?.bot.active_3p : config?.bot.active_4p
-    if (current === name) return
-    // Optimistic: flip immediately so the Switch reflects the click; refresh
-    // backfills from backend in case the call fails or the value differs.
-    if (config) {
-      const bot = { ...config.bot, [mode === '3p' ? 'active_3p' : 'active_4p']: name }
-      setConfig({ ...config, bot })
-    }
+  const pick = async (mode: Mode, choice: BotChoice) => {
+    if (!config) return
+    const prev = config
+    // Optimistic: the radio moves at once; a failure puts it back.
+    setConfig({ ...config, bot: applyChoice(config.bot, mode, choice) })
     try {
-      await invoke('set_active_bot', { mode, name })
-      // Mirror of "enabling MJOT selects the built-in bots": deactivating the
-      // LAST built-in slot would leave the API enabled with nothing routing
-      // through it — dead config that reads as working. Turn it off and say
-      // so. One native slot remaining keeps the API on: it still serves that
-      // mode.
-      if (config?.bot.api.enabled) {
-        const next4p = mode === '4p' ? name : config.bot.active_4p
-        const next3p = mode === '3p' ? name : config.bot.active_3p
-        if (!isNativeBot(next4p) && !isNativeBot(next3p)) {
-          // Separate catch: the activation above already succeeded, so a
-          // failure HERE must not be reported as "activate failed" — the API
-          // just stayed enabled; the user can turn it off on the MJOT card.
-          try {
-            await persistApiConfig({ ...config.bot.api, enabled: false })
-            toast.info(t('bots.api.disabled_no_native'))
-          } catch (e) {
-            toast.error(t('bots.api.save_failed'), { description: String(e) })
-          }
-        } else if (name !== '' && !isNativeBot(name)) {
-          // Only this mode left the built-in bot; the other still uses it, so
-          // the API stays on — but say which mode MJOT no longer covers, or
-          // the user will assume both modes are served.
-          toast.info(
-            t('bots.api.mode_not_native', {
-              mode: mode === '4p' ? '4P' : '3P',
-              other: mode === '4p' ? '3P' : '4P',
-            }),
-          )
-        }
-      }
+      await invoke('set_active_bot', {
+        mode,
+        name: choiceName(choice, mode),
+        model: choice.kind === 'native' ? choice.model : null,
+      })
+      toast.success(
+        t('bots.choice.saved', { mode: mode.toUpperCase(), bot: choiceLabel(choice) }),
+        { description: t('bots.choice.next_game') },
+      )
     } catch (e) {
-      // set_active_bot rejects (e.g. env not installed) without emitting a
-      // notify toast, so surface it here — otherwise the optimistic flip just
-      // reverts on refresh with no explanation.
+      setConfig(prev)
+      // set_active_bot rejects (e.g. env not installed) without a toast.
       toast.error(t('bots.activate_failed'), { description: String(e) })
-    } finally {
-      void refresh()
     }
+  }
+
+  function choiceLabel(choice: BotChoice): string {
+    if (choice.kind === 'native') {
+      return choice.model === 'epsilon' ? 'Epsilon-Prism' : t('bots.choice.classic_title')
+    }
+    if (choice.kind === 'none') return t('bots.choice.none_title')
+    const b = list.find((x) => x.name === choice.name)
+    return b?.manifest?.bot.display ?? choice.name
   }
 
   // Build a bot's Python environment (uv sync) on demand. This is the only
   // path that works for a bot dropped straight into the bots directory with a
-  // pyproject.toml but no manifest.toml: activation is gated on env readiness,
-  // game-start sync needs activation first, and the drawer's "Reinstall
-  // environment" button is reachable only via Configure (manifest-gated).
-  // sync_bot_deps emits its own success/failure notify toasts, so we don't
-  // double-report here.
+  // pyproject.toml but no manifest.toml: choosing a bot is gated on env
+  // readiness, game-start sync needs it chosen first, and the drawer's
+  // "Reinstall environment" button is reachable only via Configure
+  // (manifest-gated). sync_bot_deps emits its own success/failure notify
+  // toasts, so we don't double-report here.
   const installEnv = async (name: string) => {
     setInstallingEnv(name)
     try {
@@ -153,156 +133,155 @@ export function Bots() {
     }
   }
 
-  function supportsMode(bot: BotInfo, mode: '4p' | '3p'): boolean {
-    if (isNativeBot(bot.name)) return nativeModes(bot.name).includes(mode)
-    const modes = bot.manifest?.bot.supported_modes ?? ['4p']
-    return modes.includes(mode)
-  }
-
-  // The built-in bot's rows name the model that mode actually plays.
-  function nativeModel(bot: BotInfo): { model: string; version: string } {
-    const mode = nativeModes(bot.name)[0] as Mode
-    const eff = effectiveModel(chosenModel(config), epsilon, mode)
-    if (eff === 'epsilon') {
-      const device = epsilon?.epsilon_device ? ` · ${epsilon.epsilon_device.toUpperCase()}` : ''
-      return { model: `${t('bots.model.epsilon_short')}${device}`, version: EPSILON_VERSION[mode] }
-    }
-    return {
-      model: eff === 'fallback' ? t('bots.model.classic_fallback') : t('bots.model.classic_short'),
-      version: t('bots.native_version'),
-    }
-  }
-
-  // Friendly label for the built-in bots (they have no manifest `display`).
-  function botLabel(bot: BotInfo): string {
-    if (bot.name === NATIVE_4P) return t('bots.native_4p')
-    if (bot.name === NATIVE_3P) return t('bots.native_3p')
-    return bot.manifest?.bot.display ?? bot.name
+  const external = list.filter((b) => !isNativeBot(b.name))
+  // Folded by default; open when there is something in it, or once the user
+  // opens it. `null` = no explicit toggle yet.
+  const [advancedOpen, setAdvancedOpen] = useState<boolean | null>(null)
+  const showAdvanced = advancedOpen ?? external.length > 0
+  const choices: Record<Mode, BotChoice> = {
+    '4p': currentChoice(config?.bot, '4p'),
+    '3p': currentChoice(config?.bot, '3p'),
   }
 
   return (
     <div className="p-6 flex flex-col gap-4">
       <header className="flex items-center justify-between">
         <h1 className="text-2xl font-semibold">{t('bots.title')}</h1>
-        <div className="flex gap-2">
-          <Button variant="outline" size="sm" onClick={refresh} disabled={loading} className="gap-1.5">
-            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-            {t('common.refresh')}
-          </Button>
-          <InstallFromGithubDialog onInstalled={refresh} />
-          <InstallFromZipDialog onInstalled={refresh} />
-        </div>
+        <Button variant="outline" size="sm" onClick={refresh} disabled={loading} className="gap-1.5">
+          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          {t('common.refresh')}
+        </Button>
       </header>
 
-      {/* The built-in bot's model (original or Epsilon-Prism) leads the page;
-          the table below is the power-user path for author bots. */}
-      <NativeModelSettings />
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('bots.choice.title')}</CardTitle>
+        </CardHeader>
+        <CardContent className="grid gap-3">
+          <p className="text-sm text-muted-foreground">{t('bots.choice.desc')}</p>
+          <BotChoiceGrid
+            value={choices}
+            onChange={(mode, next) => void pick(mode, next)}
+            bots={list.length > 0 ? list : null}
+            epsilon={epsilon}
+            disabled={!config}
+          />
+        </CardContent>
+      </Card>
 
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead>{t('bots.table_name')}</TableHead>
-            <TableHead>{t('bots.table_version')}</TableHead>
-            <TableHead>{t('bots.table_manifest')}</TableHead>
-            <TableHead>{t('bots.table_4p')}</TableHead>
-            <TableHead>{t('bots.table_3p')}</TableHead>
-            <TableHead className="text-right">{t('bots.table_actions')}</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>
-          {list.length === 0 ? (
-            <TableRow>
-              <TableCell colSpan={6} className="text-center text-muted-foreground">
-                {loading ? t('bots.loading') : t('bots.empty')}
-              </TableCell>
-            </TableRow>
-          ) : list.map((bot) => {
-            const isActive4p = config?.bot.active_4p === bot.name
-            const isActive3p = config?.bot.active_3p === bot.name
-            const isActive = isActive4p || isActive3p
-            return (
-              <TableRow key={bot.name}>
-                <TableCell>
-                  <div className="flex flex-col">
-                    <span className="font-medium">{botLabel(bot)}</span>
-                    {isNativeBot(bot.name) ? (
-                      <span className="text-xs text-muted-foreground">{nativeModel(bot).model}</span>
-                    ) : (
-                      <span className="text-xs text-muted-foreground font-mono">{bot.dir}</span>
-                    )}
-                  </div>
-                </TableCell>
-                <TableCell className="font-mono text-xs">
-                  {isNativeBot(bot.name) ? nativeModel(bot).version : (bot.manifest?.bot.version ?? '—')}
-                </TableCell>
-                <TableCell>{bot.manifest ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : '—'}</TableCell>
-                <TableCell>
-                  <span title={!bot.env_ready && !isActive4p ? t('bots.env_not_ready_tooltip') : undefined}>
-                    <Switch
-                      checked={isActive4p}
-                      // Block activating a bot whose env isn't installed yet,
-                      // but still allow turning one OFF (env may have been
-                      // wiped while it was active).
-                      disabled={!supportsMode(bot, '4p') || (!bot.env_ready && !isActive4p)}
-                      onCheckedChange={(v) => void setActive('4p', v ? bot.name : '')}
-                    />
-                  </span>
-                </TableCell>
-                <TableCell>
-                  <span title={!bot.env_ready && !isActive3p ? t('bots.env_not_ready_tooltip') : undefined}>
-                    <Switch
-                      checked={isActive3p}
-                      disabled={!supportsMode(bot, '3p') || (!bot.env_ready && !isActive3p)}
-                      onCheckedChange={(v) => void setActive('3p', v ? bot.name : '')}
-                    />
-                  </span>
-                </TableCell>
-                <TableCell className="text-right">
-                  {isNativeBot(bot.name) ? (
-                    <span className="text-xs text-muted-foreground">—</span>
-                  ) : (
-                  <div className="flex items-center justify-end gap-1">
-                    {bot.has_pyproject && !bot.env_ready && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        onClick={() => void installEnv(bot.name)}
-                        disabled={installingEnv !== null}
-                        title={t('bots.install_env_tooltip')}
-                        className="gap-1.5"
-                      >
-                        <Download className={`h-4 w-4 ${installingEnv === bot.name ? 'animate-pulse' : ''}`} />
-                        {installingEnv === bot.name ? t('bots.installing_env') : t('bots.install_env')}
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setEditing(bot.name)}
-                      disabled={!bot.manifest}
-                      className="gap-1.5"
-                    >
-                      <SettingsIcon className="h-4 w-4" />
-                      {t('bots.configure_btn')}
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setDeleting(bot.name)}
-                      disabled={isActive}
-                      title={isActive ? t('bots.delete_tooltip_active') : t('common.delete')}
-                      className="gap-1.5 text-red-400 hover:text-red-400"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                  )}
-                </TableCell>
-              </TableRow>
-            )
-          })}
-        </TableBody>
-      </Table>
+      <Card>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
+          <button
+            type="button"
+            onClick={() => setAdvancedOpen(!showAdvanced)}
+            aria-expanded={showAdvanced}
+            className="flex items-center gap-1.5 text-left"
+          >
+            <ChevronRight
+              className={`h-4 w-4 transition-transform ${showAdvanced ? 'rotate-90' : ''}`}
+            />
+            <CardTitle>{t('bots.external.title')}</CardTitle>
+            {external.length > 0 && (
+              <Badge variant="secondary">{external.length}</Badge>
+            )}
+          </button>
+          {showAdvanced && (
+            <div className="flex gap-2">
+              <InstallFromGithubDialog onInstalled={refresh} />
+              <InstallFromZipDialog onInstalled={refresh} />
+            </div>
+          )}
+        </CardHeader>
+        {showAdvanced && (
+          <CardContent className="grid gap-3">
+            <p className="text-sm text-muted-foreground">{t('bots.external.desc')}</p>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>{t('bots.table_name')}</TableHead>
+                  <TableHead>{t('bots.table_version')}</TableHead>
+                  <TableHead>{t('bots.external.modes')}</TableHead>
+                  <TableHead className="text-right">{t('bots.table_actions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {external.length === 0 ? (
+                  <TableRow>
+                    <TableCell colSpan={4} className="text-center text-muted-foreground">
+                      {loading ? t('bots.loading') : t('bots.external.empty')}
+                    </TableCell>
+                  </TableRow>
+                ) : external.map((bot) => {
+                  const inUse = (['4p', '3p'] as const).filter(
+                    (m) => choiceName(choices[m], m) === bot.name,
+                  )
+                  return (
+                    <TableRow key={bot.name}>
+                      <TableCell>
+                        <div className="flex flex-col">
+                          <span className="font-medium">{bot.manifest?.bot.display ?? bot.name}</span>
+                          <span className="text-xs text-muted-foreground font-mono">{bot.dir}</span>
+                        </div>
+                      </TableCell>
+                      <TableCell className="font-mono text-xs">{bot.manifest?.bot.version ?? '—'}</TableCell>
+                      <TableCell>
+                        <div className="flex flex-wrap gap-1">
+                          {(bot.manifest?.bot.supported_modes ?? ['4p']).map((m) => (
+                            <Badge
+                              key={m}
+                              variant={inUse.includes(m as Mode) ? 'default' : 'outline'}
+                              title={inUse.includes(m as Mode) ? t('bots.external.in_use') : undefined}
+                            >
+                              {m.toUpperCase()}
+                            </Badge>
+                          ))}
+                        </div>
+                      </TableCell>
+                      <TableCell className="text-right">
+                        <div className="flex items-center justify-end gap-1">
+                          {bot.has_pyproject && !bot.env_ready && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => void installEnv(bot.name)}
+                              disabled={installingEnv !== null}
+                              title={t('bots.install_env_tooltip')}
+                              className="gap-1.5"
+                            >
+                              <Download className={`h-4 w-4 ${installingEnv === bot.name ? 'animate-pulse' : ''}`} />
+                              {installingEnv === bot.name ? t('bots.installing_env') : t('bots.install_env')}
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setEditing(bot.name)}
+                            disabled={!bot.manifest}
+                            className="gap-1.5"
+                          >
+                            <SettingsIcon className="h-4 w-4" />
+                            {t('bots.configure_btn')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            onClick={() => setDeleting(bot.name)}
+                            disabled={inUse.length > 0}
+                            title={inUse.length > 0 ? t('bots.delete_tooltip_active') : t('common.delete')}
+                            className="gap-1.5 text-red-400 hover:text-red-400"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  )
+                })}
+              </TableBody>
+            </Table>
+          </CardContent>
+        )}
+      </Card>
 
       {editing && (
         <BotSettingsDrawer

@@ -262,7 +262,10 @@ export type AppConfig = {
     auto_sync: boolean
     dir: string
     api: NativeApiConfig
+    /** 4P model, and 3P too unless `native_model_3p` is set. */
     native_model: NativeModel
+    /** 3P model; null/absent ⇒ follows `native_model`. */
+    native_model_3p?: NativeModel | null
   }
   capture: CaptureConfig
   autoplay: AutoplayConfig

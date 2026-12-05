@@ -344,6 +344,7 @@ pub async fn update_bot_settings(
 pub async fn set_active_bot(
     mode: String,
     name: String,
+    model: Option<crate::config::NativeModel>,
     state: State<'_, AppState>,
 ) -> CmdResult<()> {
     // Built-in native bots are always available (no venv); skip the registry
@@ -363,19 +364,32 @@ pub async fn set_active_bot(
     }
     {
         let mut cfg = state.config.write().await;
-        match mode.as_str() {
-            "4p" => cfg.bot.active_4p = name.clone(),
-            "3p" => cfg.bot.active_3p = name.clone(),
+        let players = match mode.as_str() {
+            "4p" => {
+                cfg.bot.active_4p = name.clone();
+                4
+            }
+            "3p" => {
+                cfg.bot.active_3p = name.clone();
+                3
+            }
             other => return Err(format!("unknown mode {other:?}; expected \"4p\" or \"3p\"")),
+        };
+        // The built-in bot's model for this mode travels with the pick, so
+        // "4P → Epsilon-Prism" is one write.
+        if let Some(model) = model {
+            if crate::bot::native::is_native(&name) {
+                cfg.bot.set_native_model_for(players, model);
+            }
         }
         persist_config(&cfg, &state.config_path).map_err(|e| e.to_string())?;
     }
-    let label = if name.is_empty() {
-        format!("{mode} bot cleared")
-    } else {
-        format!("Active {mode} bot set to {name}")
-    };
-    let _ = state.notify_bus.send(Notification::success(label));
+    // Starting the Epsilon sidecar now spares the next game's first turn
+    // its warm-up (a no-op when it already runs or isn't installed).
+    if model.is_some_and(|m| m.is_epsilon()) {
+        native_bot::epsilon::ensure_started();
+    }
+    // No toast here: the Bots page reports the change in the user's language.
     Ok(())
 }
 

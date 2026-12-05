@@ -278,6 +278,30 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
+    /// An older file has only `native_model`: both modes follow it. Setting
+    /// one mode leaves the other where it was, and survives a round-trip.
+    #[test]
+    fn native_model_is_chosen_per_mode() {
+        let legacy: AppConfig = toml::from_str("[bot]\nnative_model = \"classic\"\n").unwrap();
+        assert_eq!(legacy.bot.native_model_for(4), NativeModel::Classic);
+        assert_eq!(legacy.bot.native_model_for(3), NativeModel::Classic);
+
+        let mut bot = legacy.bot.clone();
+        bot.set_native_model_for(4, NativeModel::Epsilon);
+        assert_eq!(bot.native_model_for(4), NativeModel::Epsilon);
+        assert_eq!(bot.native_model_for(3), NativeModel::Classic);
+        bot.set_native_model_for(3, NativeModel::Epsilon);
+        bot.set_native_model_for(4, NativeModel::Classic);
+        assert_eq!(bot.native_model_for(4), NativeModel::Classic);
+        assert_eq!(bot.native_model_for(3), NativeModel::Epsilon);
+
+        let mut cfg = AppConfig::default();
+        cfg.bot = bot;
+        let back: AppConfig = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
+        assert_eq!(back.bot.native_model_for(4), NativeModel::Classic);
+        assert_eq!(back.bot.native_model_for(3), NativeModel::Epsilon);
+    }
+
     #[test]
     fn bot_api_section_round_trips_through_toml() {
         let mut cfg = AppConfig::default();

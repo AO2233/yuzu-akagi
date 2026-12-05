@@ -66,7 +66,7 @@ pub async fn run_bot_manager(
         // Epsilon-Prism's sidecar (JVM + libtorch) takes a few seconds to come
         // up; start it with the manager so the first game's first turn already
         // has it instead of falling back to the built-in model.
-        if cfg.bot.native_model.is_epsilon() {
+        if cfg.bot.native_model_for(4).is_epsilon() || cfg.bot.native_model_for(3).is_epsilon() {
             native_bot::epsilon::ensure_started();
         }
         bot_dir

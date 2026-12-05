@@ -14,7 +14,8 @@ import {
 } from '@/components/ui/select'
 import { Toaster } from '@/components/ui/sonner'
 import { InstallBlockingOverlay } from '@/components/InstallBlockingOverlay'
-import { NativeModelOptions } from '@/components/NativeModelPicker'
+import { BotChoiceGrid } from '@/components/BotChoice'
+import { applyChoice, currentChoice, useEpsilonStatus } from '@/lib/nativeModel'
 import { invoke } from '@/lib/tauri'
 import { withInstallBlock } from '@/lib/install'
 import { checkApiBeforeSave } from '@/lib/nativeApi'
@@ -24,7 +25,6 @@ import { useTauriBridge } from '@/hooks/useTauriBridge'
 import { useConfigStore } from '@/stores/configStore'
 import { ManifestField } from '@/components/ManifestField'
 import { GithubMark, DiscordMark } from '@/components/BrandMarks'
-import { NATIVE_3P, NATIVE_4P, isNativeBot } from '@/lib/nativeBots'
 import { AKAGI_GITHUB_URL, AKAGI_DISCORD_URL, openExternal } from '@/lib/external'
 import { PLATFORMS, platformInfo } from '@/lib/platforms'
 import { LANG_LABELS, SUPPORTED_LANGS, type SupportedLang } from '@/i18n'
@@ -165,37 +165,15 @@ export function Setup() {
     setBusy(true)
     setErr(null)
     try {
-      // Re-query the bot list so the chosen active_4p / active_3p
-      // reflect what's *actually* installed right now, regardless of
-      // whether the user installed in this wizard run or already had
-      // bots from a previous install.
-      let installed: BotInfo[] = []
-      try {
-        installed = await invoke<BotInfo[]>('list_bots')
-      } catch {
-        /* ignore: bot dir may not be set up — we'll just leave the
-           active_* fields at whatever the user had before. */
-      }
-      const has4p = installed.some((b) => b.name === BOT_4P_NAME)
-      const has3p = installed.some((b) => b.name === BOT_3P_NAME)
-
       const final: AppConfig = {
         ...draft,
         general: { ...draft.general, first_run_completed: true },
         bot: {
           ...draft.bot,
-          // Enable the assistant on setup completion: there's always a working
-          // zero-install built-in bot (the BotConfig defaults select it), so
-          // the user gets recommendations out of the box.
-          //
-          // Active-bot pick, in priority order: MJOT enabled → the built-in
-          // bots (cloud inference only applies to them — selecting an author
-          // bot here would finish the wizard with an enabled API nothing
-          // uses); else author bots installed by a previous run → keep them;
-          // else the defaults (built-in native bot) stand.
+          // Enable the assistant on setup completion. The active bots are
+          // what the user picked on the configure step (defaults: the
+          // built-in bot playing Epsilon-Prism).
           enabled: true,
-          active_4p: draft.bot.api.enabled ? NATIVE_4P : has4p ? BOT_4P_NAME : draft.bot.active_4p,
-          active_3p: draft.bot.api.enabled ? NATIVE_3P : has3p ? BOT_3P_NAME : draft.bot.active_3p,
         },
       }
       await invoke('update_config', { newConfig: final })
@@ -791,6 +769,7 @@ function ConfigureBotsStep({
   const { t } = useTranslation()
   const [installed, setInstalled] = useState<BotInfo[] | null>(null)
   const [loadErrors, setLoadErrors] = useState<Record<string, string>>({})
+  const epsilon = useEpsilonStatus()
 
   // Pull the bot list, then for each bot with a manifest fetch its
   // current values into the wizard draft. Skip bots that already have a
@@ -836,18 +815,22 @@ function ConfigureBotsStep({
     <div className="grid gap-4">
       <h2 className="text-lg font-semibold">{t('setup.configure.title')}</h2>
 
-      {/* Built-in bot: which model it plays with (original or Epsilon-Prism).
-          Shown first — the built-in bot is the always-present default. */}
+      {/* Which AI plays each mode — the same picker as the Bots page. */}
       <div className="rounded-md border p-3 grid gap-3">
         <div className="grid gap-1">
-          <span className="font-medium">{t('bots.model.title')}</span>
-          <span className="text-xs text-muted-foreground">{t('bots.model.desc')}</span>
+          <span className="font-medium">{t('bots.choice.title')}</span>
+          <span className="text-xs text-muted-foreground">{t('bots.choice.desc')}</span>
         </div>
-        <NativeModelOptions
-          value={draft.bot.native_model ?? 'epsilon'}
-          onChange={(native_model) =>
-            setDraft({ ...draft, bot: { ...draft.bot, native_model } })
+        <BotChoiceGrid
+          value={{
+            '4p': currentChoice(draft.bot, '4p'),
+            '3p': currentChoice(draft.bot, '3p'),
+          }}
+          onChange={(mode, next) =>
+            setDraft({ ...draft, bot: applyChoice(draft.bot, mode, next) })
           }
+          bots={installed}
+          epsilon={epsilon}
         />
       </div>
 
@@ -965,25 +948,19 @@ function BotSettingsForm({
 function FinishStep({ draft }: { draft: AppConfig }) {
   const { t } = useTranslation()
   const m = draft.capture.mode
-  const [installed, setInstalled] = useState<BotInfo[] | null>(null)
-  useEffect(() => {
-    invoke<BotInfo[]>('list_bots').then(setInstalled).catch(() => setInstalled([]))
-  }, [])
-  const has4p = installed?.some((b) => b.name === BOT_4P_NAME) ?? false
-  const has3p = installed?.some((b) => b.name === BOT_3P_NAME) ?? false
-  // Mirror what `finish()` actually persists: MJOT enabled → the built-in
-  // bots; else prefer the author Mortal bot when installed; else keep the
-  // configured active bot (which defaults to the built-in native bot). A
-  // native active bot is a working assistant, so the summary must reflect it
-  // instead of claiming analysis is unavailable.
-  const apiOn = draft.bot.api.enabled
-  const eff4p = apiOn ? NATIVE_4P : has4p ? BOT_4P_NAME : draft.bot.active_4p
-  const eff3p = apiOn ? NATIVE_3P : has3p ? BOT_3P_NAME : draft.bot.active_3p
-  const botLabel = (name: string) => (isNativeBot(name) ? t('bots.native_builtin') : name)
-  const botParts = [
-    eff4p ? `${botLabel(eff4p)} (4P)` : null,
-    eff3p ? `${botLabel(eff3p)} (3P)` : null,
-  ].filter((p): p is string => p !== null)
+  // Mirrors what `finish()` persists: the draft's own picks.
+  const label = (mode: '4p' | '3p') => {
+    const c = currentChoice(draft.bot, mode)
+    if (c.kind === 'none') return null
+    const name =
+      c.kind === 'external'
+        ? c.name
+        : c.model === 'epsilon'
+          ? 'Epsilon-Prism'
+          : t('bots.choice.classic_title')
+    return `${name} (${mode.toUpperCase()})`
+  }
+  const botParts = [label('4p'), label('3p')].filter((p): p is string => p !== null)
   const botSummary =
     botParts.length > 0 ? botParts.join(', ') : t('setup.finish.bots_none')
   return (
@@ -1012,7 +989,7 @@ function FinishStep({ draft }: { draft: AppConfig }) {
             <div><b>{t('setup.finish.cft_channel_label')}</b> {draft.capture.chromium.cft_channel}</div>
           </>
         )}
-        <div><b>{t('setup.finish.bots_label')}</b> {installed === null ? t('setup.finish.bots_checking') : botSummary}</div>
+        <div><b>{t('setup.finish.bots_label')}</b> {botSummary}</div>
       </div>
       <p className="text-sm text-muted-foreground">
         {t('setup.finish.click_finish_pre')}<b>{t('setup.finish.click_finish_btn')}</b>{t('setup.finish.click_finish_post')}

@@ -12,7 +12,7 @@ import {
   type IndicatorTone,
 } from '@/lib/statusIndicators'
 import { isNativeBot } from '@/lib/nativeBots'
-import { chosenModel, effectiveModel, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
+import { effectiveModel, modelFor, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
 
 function IndicatorDot({
   tone,
@@ -68,30 +68,33 @@ export function Statusbar() {
   void degraded
   void apiError
   const epsilon = useEpsilonStatus()
-  const chosen = chosenModel(config)
   const nativeModes: Mode[] = []
   if (isNativeBot(config?.bot.active_4p ?? '')) nativeModes.push('4p')
   if (isNativeBot(config?.bot.active_3p ?? '')) nativeModes.push('3p')
-  const effective = nativeModes.map((m) => ({ m, e: effectiveModel(chosen, epsilon, m) }))
+  const effective = nativeModes.map((m) => ({
+    m,
+    e: effectiveModel(modelFor(config?.bot, m), epsilon, m),
+  }))
+  const onEpsilon = effective.filter((x) => x.e === 'epsilon')
   const fallback = effective.filter((x) => x.e === 'fallback').map((x) => x.m.toUpperCase())
+  // Per-mode detail for the tooltip, e.g. "4P: Epsilon-Prism · 3P: 默认模型".
+  const detail = effective
+    .map(({ m, e }) =>
+      `${m.toUpperCase()}: ${e === 'epsilon' ? t('bots.model.epsilon_short') : t('bots.model.classic_short')}`,
+    )
+    .join(' · ')
   const model: { tone: IndicatorTone; label: string; title?: string } | null =
     effective.length === 0
       ? null
-      : chosen === 'classic'
-        ? { tone: 'off', label: t('bots.model.classic_short') }
-        : fallback.length === effective.length
-          ? {
-              tone: 'pending',
-              label: t('bots.model.classic_short'),
-              title: t('bots.model.not_installed'),
-            }
-          : fallback.length > 0
-            ? {
-                tone: 'pending',
-                label: t('bots.model.epsilon_short'),
-                title: t('bots.model.fallback_modes', { modes: fallback.join(', ') }),
-              }
-            : { tone: 'live', label: t('bots.model.epsilon_short') }
+      : fallback.length > 0
+        ? {
+            tone: 'pending',
+            label: onEpsilon.length > 0 ? t('bots.model.epsilon_short') : t('bots.model.classic_short'),
+            title: `${detail}\n${t('bots.model.fallback_modes', { modes: fallback.join(', ') })}`,
+          }
+        : onEpsilon.length > 0
+          ? { tone: 'live', label: t('bots.model.epsilon_short'), title: detail }
+          : { tone: 'off', label: t('bots.model.classic_short'), title: detail }
 
   return (
     <footer className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground bg-muted/30">

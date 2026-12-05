@@ -6,6 +6,7 @@
 import { useEffect, useState } from 'react'
 import { invoke } from '@/lib/tauri'
 import type { AppConfig, NativeModel } from '@/types'
+import { NATIVE_3P, NATIVE_4P, isNativeBot } from '@/lib/nativeBots'
 
 export type EpsilonStatus = {
   epsilon_4p: boolean
@@ -47,8 +48,10 @@ export function useEpsilonStatus(): EpsilonStatus | null {
   return status
 }
 
-export function chosenModel(config: AppConfig | null | undefined): NativeModel {
-  return config?.bot.native_model ?? 'epsilon'
+/** The built-in bot's model for one mode (mirrors `BotConfig::native_model_for`). */
+export function modelFor(bot: AppConfig['bot'] | undefined, mode: Mode): NativeModel {
+  const four = bot?.native_model ?? 'epsilon'
+  return mode === '3p' ? (bot?.native_model_3p ?? four) : four
 }
 
 export function effectiveModel(
@@ -59,6 +62,53 @@ export function effectiveModel(
   if (chosen === 'classic') return 'classic'
   // Unknown yet: show the choice rather than flash a fallback warning.
   if (!status) return 'epsilon'
-  const installed = mode === '4p' ? status.epsilon_4p : status.epsilon_3p
-  return installed ? 'epsilon' : 'fallback'
+  return epsilonInstalled(status, mode) ? 'epsilon' : 'fallback'
+}
+
+export function epsilonInstalled(status: EpsilonStatus | null, mode: Mode): boolean {
+  if (!status) return false
+  return mode === '4p' ? status.epsilon_4p : status.epsilon_3p
+}
+
+/** What plays one mode: the built-in bot with a model, an external
+ *  `mjai_bot/*` bot by name, or nothing (analysis only). */
+export type BotChoice =
+  | { kind: 'native'; model: NativeModel }
+  | { kind: 'external'; name: string }
+  | { kind: 'none' }
+
+export const NATIVE_NAME: Record<Mode, string> = { '4p': NATIVE_4P, '3p': NATIVE_3P }
+
+export function currentChoice(bot: AppConfig['bot'] | undefined, mode: Mode): BotChoice {
+  const name = (mode === '3p' ? bot?.active_3p : bot?.active_4p) ?? ''
+  if (name === '') return { kind: 'none' }
+  if (isNativeBot(name)) return { kind: 'native', model: modelFor(bot, mode) }
+  return { kind: 'external', name }
+}
+
+export function sameChoice(a: BotChoice, b: BotChoice): boolean {
+  if (a.kind !== b.kind) return false
+  if (a.kind === 'native' && b.kind === 'native') return a.model === b.model
+  if (a.kind === 'external' && b.kind === 'external') return a.name === b.name
+  return true
+}
+
+/** The active-bot name a choice stands for in `mode`. */
+export function choiceName(choice: BotChoice, mode: Mode): string {
+  return choice.kind === 'native' ? NATIVE_NAME[mode] : choice.kind === 'external' ? choice.name : ''
+}
+
+/** `bot` with `choice` applied to `mode` (mirrors `set_active_bot`). */
+export function applyChoice(bot: AppConfig['bot'], mode: Mode, choice: BotChoice): AppConfig['bot'] {
+  const next = { ...bot, [mode === '3p' ? 'active_3p' : 'active_4p']: choiceName(choice, mode) }
+  if (choice.kind === 'native') {
+    if (mode === '3p') {
+      next.native_model_3p = choice.model
+    } else {
+      // An unset 3P follows the 4P model; pin it before changing 4P.
+      next.native_model_3p = modelFor(bot, '3p')
+      next.native_model = choice.model
+    }
+  }
+  return next
 }

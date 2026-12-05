@@ -310,8 +310,14 @@ pub struct BotConfig {
     /// active, the native bot proxies decisions to a remote server instead of
     /// running the embedded model. See [`NativeApiConfig`].
     pub api: NativeApiConfig,
-    /// Which model the built-in native bot plays with. See [`NativeModel`].
+    /// Which model the built-in native bot plays in 4-player games, and in
+    /// 3-player games too unless [`Self::native_model_3p`] is set. (The key
+    /// predates the per-mode choice; keeping it is what lets older config
+    /// files carry over without a migration.) See [`NativeModel`].
     pub native_model: NativeModel,
+    /// The built-in bot's model for 3-player games. `None` ⇒ follow
+    /// [`Self::native_model`]. Read through [`Self::native_model_for`].
+    pub native_model_3p: Option<NativeModel>,
 }
 
 /// The policy behind the built-in native bot (`akagi-native` / `akagi-native3p`).
@@ -341,6 +347,26 @@ impl BotConfig {
             &self.active_3p
         } else {
             &self.active_4p
+        }
+    }
+
+    /// The built-in bot's model for a game of `num_players`.
+    pub fn native_model_for(&self, num_players: u8) -> NativeModel {
+        if num_players == 3 {
+            self.native_model_3p.unwrap_or(self.native_model)
+        } else {
+            self.native_model
+        }
+    }
+
+    /// Set the built-in bot's model for one mode only. Setting 4p first pins
+    /// 3p to its current value, since an unset 3p follows `native_model`.
+    pub fn set_native_model_for(&mut self, num_players: u8, model: NativeModel) {
+        if num_players == 3 {
+            self.native_model_3p = Some(model);
+        } else {
+            self.native_model_3p = Some(self.native_model_for(3));
+            self.native_model = model;
         }
     }
 
@@ -383,6 +409,7 @@ impl Default for BotConfig {
             dir: "mjai_bot".to_string(),
             api: NativeApiConfig::default(),
             native_model: NativeModel::default(),
+            native_model_3p: None,
         }
     }
 }

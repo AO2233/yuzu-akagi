@@ -101,7 +101,7 @@ pub async fn build(
 ) -> Result<Box<dyn BotRunner>> {
     let (initial, model) = {
         let cfg = config.read().await;
-        (cfg.bot.api.clone(), cfg.bot.native_model)
+        (cfg.bot.api.clone(), cfg.bot.native_model_for(num_players))
     };
     let mut bot = NativeBot::with_model(actor_id, num_players, model, config, notify_tx)?;
     bot.apply_api_config(&initial, Announce::Silently);
