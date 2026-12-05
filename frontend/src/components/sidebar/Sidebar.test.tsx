@@ -36,9 +36,8 @@ describe('Sidebar drawer (below lg)', () => {
   beforeEach(() => {
     useSidebar.setState({
       isOpen: true,
-      isHover: false,
       isDrawerOpen: false,
-      settings: { disabled: false, isHoverOpen: true },
+      settings: { disabled: false },
     })
   })
 
@@ -128,10 +127,22 @@ describe('Sidebar drawer (below lg)', () => {
     expect(useSidebar.getState().isDrawerOpen).toBe(false)
   })
 
-  it('does not track hover state in drawer mode', () => {
-    mockMatchMedia(true)
+  it('collapses on click even while the cursor is over it', () => {
+    mockMatchMedia(false)
+    useSidebar.setState({ isOpen: true })
     const { container } = renderSidebar()
-    fireEvent.mouseEnter(container.querySelector('aside > div')!)
-    expect(useSidebar.getState().isHover).toBe(false)
+    const aside = container.querySelector('aside')!
+    fireEvent.mouseEnter(aside.firstElementChild!)
+    fireEvent.click(screen.getByRole('button', { name: /collapse|sidebar\.collapse/i }))
+    expect(useSidebar.getState().isOpen).toBe(false)
+    expect(aside.className).toContain('w-16')
+  })
+
+  it('offers a button to expand again once collapsed', () => {
+    mockMatchMedia(false)
+    useSidebar.setState({ isOpen: false })
+    renderSidebar()
+    fireEvent.click(screen.getByRole('button', { name: /pin|sidebar\.pin/i }))
+    expect(useSidebar.getState().isOpen).toBe(true)
   })
 })

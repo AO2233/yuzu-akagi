@@ -50,7 +50,7 @@ export function CaptureControl() {
         <div className="flex items-center gap-2 text-xs">
           <span className={cn('size-2 rounded-full', TONE_DOT[tone])} />
           <span className="font-medium">
-            {kind === 'chromium' ? t('overview.capture_chromium') : t('overview.capture_mitm')}
+            {kind === 'chromium' ? 'Chromium' : 'MITM'}
           </span>
         </div>
         {descriptor && <div className="truncate font-mono text-[11px] text-muted-foreground" title={descriptor}>{descriptor}</div>}

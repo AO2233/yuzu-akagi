@@ -32,8 +32,8 @@ export function Tile({
 }
 
 /**
- * A block of the Game page: a one-line mono header ruled out to the right,
- * then the data. No card chrome — blocks are separated by the grid's lines.
+ * A block of the Game page: a soft panel with a quiet label on top, the same
+ * grouping as the rest of the app.
  */
 export function Section({
   title,
@@ -50,11 +50,13 @@ export function Section({
   children: ReactNode
 }) {
   return (
-    <section aria-label={title} className={cn('flex min-w-0 flex-col px-4 py-3', className)}>
-      <header className="mb-2.5 flex items-center gap-2 font-mono text-[11px] leading-none text-muted-foreground">
-        <span className="font-semibold text-foreground/70">{title}</span>
-        <span className="h-px flex-1 bg-border" />
-        {meta && <span className="flex items-center gap-3 tabular-nums">{meta}</span>}
+    <section
+      aria-label={title}
+      className={cn('flex min-w-0 flex-col rounded-2xl bg-muted/50 px-4 pt-3 pb-4 dark:bg-muted/30', className)}
+    >
+      <header className="mb-3 flex min-h-5 items-center gap-2 text-xs leading-none text-muted-foreground">
+        <span className="font-medium">{title}</span>
+        {meta && <span className="ml-auto flex items-center gap-3 font-mono tabular-nums">{meta}</span>}
       </header>
       <div className={cn('min-h-0', bodyClassName)}>{children}</div>
     </section>

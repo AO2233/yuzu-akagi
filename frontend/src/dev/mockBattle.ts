@@ -6,6 +6,7 @@
 import { useAnalysisStore } from '@/stores/analysisStore'
 import { useCaptureStore } from '@/stores/captureStore'
 import { useConfigStore } from '@/stores/configStore'
+import mockConfig from './mockConfig.json'
 import { useGameStore } from '@/stores/gameStore'
 import { useNotifyStore } from '@/stores/notifyStore'
 import { TILE_LABELS_34, mjaiToMahgen, tileIdx } from '@/lib/tileIdx'
@@ -53,6 +54,17 @@ function h13(p: Partial<Hand13Result>): Hand13Result {
 
 const counts = (pairs: Record<string, number>) =>
   Object.fromEntries(Object.entries(pairs).map(([t, n]) => [tileIdx(t), n]))
+
+/**
+ * The tiles that advance the hand with their unseen copies, as the backend
+ * sends them: `waits` / `waits_total` are the acceptance; each tile's
+ * `next_shanten_waits_count` is the acceptance one step later, not a count.
+ */
+const accept = (pairs: Record<string, number>, next = 20) => ({
+  waits: Object.entries(pairs).map(([tile, left]) => ({ tile, left, agari_rate: null })),
+  waits_total: Object.values(pairs).reduce((a, b) => a + b, 0),
+  next_shanten_waits_count: counts(Object.fromEntries(Object.keys(pairs).map((t, i) => [t, next - (i % 4) * 2]))),
+})
 
 export function installMock(kind: string) {
   const late = kind === 'battle-late'
@@ -122,12 +134,12 @@ export function installMock(kind: string) {
     hand14: {
       shanten: 1,
       maintain: [
-        { discard: '9p', result: h13({ next_shanten_waits_count: counts({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '2s': 4, '6s': 3 }), avg_agari_rate: 31, mixed_round_point: 5200 }) },
-        { discard: '5m', result: h13({ next_shanten_waits_count: counts({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '3s': 2 }), avg_agari_rate: 26, mixed_round_point: 3900 }) },
-        { discard: '2m', result: h13({ next_shanten_waits_count: counts({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '6s': 3 }), avg_agari_rate: 24, mixed_round_point: 5200, is_furiten: false }) },
+        { discard: '9p', result: h13({ ...accept({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '2s': 4, '6s': 3 }), avg_agari_rate: 31, mixed_round_point: 5200 }) },
+        { discard: '5m', result: h13({ ...accept({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '3s': 2 }), avg_agari_rate: 26, mixed_round_point: 3900 }) },
+        { discard: '2m', result: h13({ ...accept({ '3p': 4, '6p': 3, '6m': 3, '9m': 4, '6s': 3 }), avg_agari_rate: 24, mixed_round_point: 5200, is_furiten: false }) },
       ],
       backwards: [
-        { discard: 'E', result: h13({ shanten: 2, next_shanten_waits_count: counts({ '1m': 3, '6m': 3, '9m': 4 }), avg_agari_rate: 12, mixed_round_point: 1800 }) },
+        { discard: 'E', result: h13({ shanten: 2, ...accept({ '1m': 3, '6m': 3, '9m': 4 }), avg_agari_rate: 12, mixed_round_point: 1800 }) },
       ],
     },
     opponents: [
@@ -145,7 +157,7 @@ export function installMock(kind: string) {
   const notify = useNotifyStore.getState()
   const ev = (e: MjaiEvent) => notify.pushEvent(e)
   const rs = (r: BotResponse) => notify.pushResponse(r)
-  ev({ type: 'start_kyoku', bakaze: game.bakaze, dora_marker: '3s', kyoku: game.kyoku, honba: 1, kyotaku: 1, oya: game.oya, scores: [], tehais: [] })
+  ev({ type: 'start_kyoku', bakaze: game.bakaze, dora_marker: '3s', kyoku: game.kyoku, honba: 1, kyotaku: 1, oya: game.oya, scores: game.players.map((p) => p.score), tehais: [] })
   const ours = ['N', 'C', '1s', '9m', 'F', '1p', '6p']
   const bots = ['N', 'C', '1s', '1s', 'F', '1p', '6p']
   // Epsilon values: our standing drifts, and the turn-4 deviation costs.
@@ -214,13 +226,10 @@ export function installMock(kind: string) {
   useGameStore.getState().setView(view as never)
   useAnalysisStore.getState().set(analysis)
   useCaptureStore.getState().set({ state: 'running', kind: 'mitm', descriptor: '127.0.0.1:23410' })
+  // The full default config, so every Settings tab renders off it.
   useConfigStore.getState().setConfig({
-    general: { first_run_completed: true, developer_mode: false },
-    platform: { kind: 'Majsoul' },
-    capture: { mode: 'chromium' },
-    bot: { enabled: true, active_4p: '', active_3p: '' },
-    autoplay: { enabled: true, majsoul: { mouse: { calibrated: true } } },
-    overlay: { enabled: false, top_n: 3, opacity: 0.95, always_on_top: true },
+    ...mockConfig,
+    general: { ...mockConfig.general, first_run_completed: true },
   } as unknown as AppConfig)
 }
 

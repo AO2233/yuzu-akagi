@@ -15,7 +15,6 @@ pub mod logger;
 pub mod platform;
 pub mod proxy;
 pub mod schema;
-pub mod updater;
 pub mod util;
 
 use clap::Parser;
@@ -28,7 +27,10 @@ pub fn run() {
     platform::setup();
 
     let args = cli::Cli::parse();
-    let (cfg, config_path) = config::load_config(args.config.as_deref());
+    let (mut cfg, config_path) = config::load_config(args.config.as_deref());
+    // The overlay never opens by itself: a launch starts with it closed, and
+    // the toggle on the Game page opens it for this run.
+    cfg.overlay.enabled = false;
 
     let log_dir = util::resolve_dir(&cfg.logging.dir);
     let targets = [
@@ -110,6 +112,7 @@ pub fn run() {
 
     let bot_enabled = cfg.bot.enabled;
     let proxy_enabled = cfg.proxy.enabled;
+    let capture_mode = cfg.capture.mode;
     let autoplay_enabled = cfg.autoplay.enabled;
     let overlay_cfg = cfg.overlay.clone();
 
@@ -186,9 +189,7 @@ pub fn run() {
 
                 ipc::install(app.handle(), state.clone())?;
 
-                // Reopen the suggestion overlay if it was left enabled. Safe
-                // before any game data exists — it renders its empty state and
-                // fills in on the first `bot-response`.
+                // Sync the toggles with the (closed) overlay; it does not open.
                 ipc::overlay::reconcile(app.handle(), &overlay_cfg);
 
                 // The overlay is an accessory window, not a co-equal one. Tauri
@@ -355,7 +356,9 @@ pub fn run() {
                     });
                 }
 
-                if proxy_enabled {
+                // The Chromium capture opens a browser window, so it waits for
+                // the user to start it; MITM has no window and starts at once.
+                if proxy_enabled && capture_mode != config::CaptureMode::Chromium {
                     let state_for_capture = state.clone();
                     tauri::async_runtime::spawn(async move {
                         if let Err(e) =

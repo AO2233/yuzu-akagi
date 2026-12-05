@@ -14,10 +14,8 @@ pub const OPACITY_MAX: f64 = 1.0;
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OverlayConfig {
-    /// Open the overlay window. On by default — the suggestions are the point
-    /// of the app, and having to go find a setting to see them over the game is
-    /// a worse first run than one extra window you can close with its × button.
-    /// Persisted, so both the closing and the leaving-open stick.
+    /// Open the overlay window. Off by default, and forced off at launch (see
+    /// `lib.rs`): the overlay opens only when asked for, never by itself.
     pub enabled: bool,
     /// How many Bot Show rows to render.
     pub top_n: usize,
@@ -32,7 +30,7 @@ pub struct OverlayConfig {
 impl Default for OverlayConfig {
     fn default() -> Self {
         Self {
-            enabled: true,
+            enabled: false,
             top_n: 3,
             opacity: 0.95,
             always_on_top: true,
@@ -65,9 +63,9 @@ mod tests {
     use super::*;
 
     #[test]
-    fn defaults_are_an_open_three_row_overlay() {
+    fn defaults_are_a_closed_three_row_overlay() {
         let c = OverlayConfig::default();
-        assert!(c.enabled, "overlay is on out of the box");
+        assert!(!c.enabled, "the overlay only opens when asked for");
         assert_eq!(c.top_n, 3);
         assert!(c.always_on_top);
         assert_eq!(c.clamped_top_n(), 3);
@@ -78,9 +76,9 @@ mod tests {
     /// default is what they get — and it has to be the same "on" the docs and
     /// the Settings toggle promise, not a silent opt-out.
     #[test]
-    fn legacy_config_gets_the_overlay_switched_on() {
+    fn legacy_config_leaves_the_overlay_closed() {
         let cfg: crate::config::AppConfig = toml::from_str("[bot]\nenabled = true\n").unwrap();
-        assert!(cfg.overlay.enabled);
+        assert!(!cfg.overlay.enabled);
     }
 
     /// A hand-edited `config.toml` must not be able to produce a zero-row or

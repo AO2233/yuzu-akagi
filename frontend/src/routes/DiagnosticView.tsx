@@ -89,9 +89,6 @@ export function DiagnosticView({ liveEnabled, autoScroll, onUserScrolledAway }: 
       <Card>
         <CardContent className="flex items-center gap-3 flex-wrap py-3">
           <div className="flex items-center gap-1.5">
-            <span className="text-sm text-muted-foreground whitespace-nowrap">
-              {t('logs.level')}
-            </span>
             {LEVEL_ORDER.map((lv) => {
               if (lv === 'TRACE' && !filter.showTrace) return null
               const active = filter.levels.has(lv)

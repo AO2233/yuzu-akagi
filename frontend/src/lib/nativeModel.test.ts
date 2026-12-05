@@ -11,7 +11,6 @@ const base = (over: Partial<AppConfig['bot']> = {}): AppConfig['bot'] =>
     active_3p: NATIVE_3P,
     auto_sync: true,
     dir: 'mjai_bot',
-    api: {} as AppConfig['bot']['api'],
     native_model: 'classic',
     ...over,
   }) as AppConfig['bot']

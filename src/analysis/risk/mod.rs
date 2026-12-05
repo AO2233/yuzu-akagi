@@ -49,12 +49,10 @@ pub fn for_opponent(active: &PlayerInfo34, op: &OpponentInfo) -> OpponentRiskVec
     let mut risk = base::risk_tiles(turns, &safe, &left, &dora, active.bakaze, op.jikaze);
 
     // Tenpai rate.
-    let tedashi: usize = op.tedashi.iter().filter(|&&b| b).count();
-    let mr_at: Vec<usize> = op.melds.iter().map(|_| 0).collect();
     let tenpai_rate = if op.is_riichi {
         100.0
     } else {
-        let rate_4p = tenpai_rate::estimate(&op.melds, op.discards.len(), &mr_at, tedashi);
+        let rate_4p = tenpai_rate::estimate(&op.melds, op.discards.len(), &op.meld_discards_at, &op.tedashi);
         // 3p table doesn't exist; approximate via the saturation curve from
         // mahjong-helper (`rate_4p * (2 - rate_4p / 100)`).
         if active.num_players == 3 {
@@ -99,16 +97,14 @@ pub fn for_opponent(active: &PlayerInfo34, op: &OpponentInfo) -> OpponentRiskVec
     }
 }
 
-/// Combine multiple opponent risk vectors into a single mixed vector.
-/// Mirrors Go's `mixedRiskTable`: skips opponents below a 15% tenpai rate
-/// threshold; combines remaining contributions via parallel-OR
-/// (`a + b - a*b/100`).
+/// Combine multiple opponent risk vectors into a single mixed vector: each
+/// opponent's risk weighted by their tenpai rate, combined via parallel-OR
+/// (`a + b - a*b/100`). Go's `mixedRiskTable` drops opponents at or below a
+/// 15% tenpai rate; we keep them, so an early or quiet hand shows a small
+/// risk instead of an exact 0 (the weighting already keeps it small).
 pub fn mixed_risk(opponents: &[OpponentRiskVec]) -> RiskVec {
     let mut mixed = [0.0f64; TILE_COUNT];
     for op in opponents {
-        if op.tenpai_rate <= 15.0 {
-            continue;
-        }
         for (m, r) in mixed.iter_mut().zip(op.risk.iter()) {
             let weighted = r * op.tenpai_rate / 100.0;
             *m = compose(*m, weighted);
@@ -159,6 +155,7 @@ mod tests {
             can_ippatsu: false,
             jikaze: Tile34::from_mjai("S").unwrap(),
             called_from: vec![],
+            meld_discards_at: vec![],
         };
         let r = for_opponent(&active, &op);
         assert_eq!(r.tenpai_rate, 0.0);
@@ -180,6 +177,7 @@ mod tests {
             can_ippatsu: false,
             jikaze: Tile34::from_mjai("S").unwrap(),
             called_from: vec![],
+            meld_discards_at: vec![],
         };
         let r = for_opponent(&active, &op);
         assert_eq!(r.tenpai_rate, 100.0);

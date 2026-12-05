@@ -5,9 +5,13 @@ import { Bar, Risk } from './bits'
 import { Section, Tile } from './Tile'
 import { useAnalysis, useDecision } from '@/lib/battle/useBattle'
 import type { ActionKind } from '@/lib/battle/actions'
-import { bestValue, valueOfCandidate, valueOfMove, valuesOf } from '@/lib/battle/values'
+import { valueOfCandidate, valueOfMove, valuesOf } from '@/lib/battle/values'
+import { handCtx } from '@/lib/battle/rating'
+import { ratesFor } from '@/lib/battle/standing'
+import { useGameStore, useNumPlayers } from '@/stores/gameStore'
+import { useNotifyStore } from '@/stores/notifyStore'
 import { plain, resultFor } from '@/lib/battle/tiles'
-import { TILE_LABELS_34, tileIdx } from '@/lib/tileIdx'
+import { tileIdx } from '@/lib/tileIdx'
 import { cn } from '@/lib/utils'
 import type { AnalysisResult, Hand13Result } from '@/types'
 
@@ -20,8 +24,8 @@ type Row = {
   /** Analyser result after this option (discard tile, or the hand as held). */
   r: Hand13Result | null
   risk: number | null
-  /** Rank points behind the AI's best option (Epsilon values); null: none. */
-  gap: number | null
+  /** Epsilon's value of this option; null: none. */
+  v: number | null
 }
 
 const MAX_ROWS = 7
@@ -45,8 +49,6 @@ function useRows(): Row[] {
     const rows: Row[] = []
     const seen = new Set<string>()
     const vals = d ? valuesOf(d.response) : null
-    const best = vals ? bestValue(vals) : null
-    const gap = (v: number | null) => (best != null && v != null ? best - v : null)
     for (const c of d?.candidates ?? []) {
       const tile = c.kind === 'dahai' || c.kind === 'reach' ? c.tiles[0] : undefined
       const key = `${c.kind}:${c.tiles.join(',')}`
@@ -60,7 +62,7 @@ function useRows(): Row[] {
         prob: c.prob,
         r: tile ? resultFor(a, tile) : null,
         risk: riskAt(a, tile),
-        gap: vals ? gap(valueOfCandidate(vals, c)) : null,
+        v: vals ? valueOfCandidate(vals, c) : null,
       })
     }
     if (a?.state === 'discard14' && a.hand14) {
@@ -76,26 +78,25 @@ function useRows(): Row[] {
           prob: null,
           r: c.result,
           risk: riskAt(a, c.discard),
-          gap: vals ? gap(valueOfMove(vals, { type: 'dahai', pai: c.discard })) : null,
+          v: vals ? valueOfMove(vals, { type: 'dahai', pai: c.discard }) : null,
         })
       }
     }
     if (a?.state === 'wait13' && a.hand13 && rows.every((x) => x.r == null)) {
-      rows.push({ key: 'hold', kind: 'hold', tiles: [], prob: null, r: a.hand13, risk: null, gap: null })
+      rows.push({ key: 'hold', kind: 'hold', tiles: [], prob: null, r: a.hand13, risk: null, v: null })
     }
     return rows.slice(0, MAX_ROWS)
   }, [d, a])
 }
 
-/** Waits when tenpai, else the tiles that advance the hand; with counts. */
+/**
+ * Waits when tenpai, else the tiles that advance the hand, with the copies
+ * still unseen. (`next_shanten_waits_count` is the acceptance one step later,
+ * not a tile count, so it is not summed here.)
+ */
 function Acceptance({ r }: { r: Hand13Result }) {
-  const items =
-    r.shanten <= 0
-      ? r.waits.map((w) => ({ tile: w.tile, n: w.left }))
-      : Object.entries(r.next_shanten_waits_count)
-          .map(([i, n]) => ({ tile: TILE_LABELS_34[Number(i)], n }))
-          .sort((x, y) => y.n - x.n)
-  const total = r.shanten <= 0 ? r.waits_total : items.reduce((s, x) => s + x.n, 0)
+  const items = r.waits.map((w) => ({ tile: w.tile, n: w.left })).sort((x, y) => y.n - x.n)
+  const total = r.waits_total
   return (
     <span className="flex items-center gap-2">
       <span className="w-7 text-right font-semibold">{total}</span>
@@ -135,11 +136,23 @@ export function CandidateTable({ className }: { className?: string }) {
   const { t } = useTranslation()
   const a = useAnalysis()
   const rows = useRows()
-  const hasGap = rows.some((r) => r.gap != null)
+  const n = useNumPlayers()
+  const events = useNotifyStore((s) => s.events)
+  const us = useGameStore((s) => s.game?.our_seat ?? null)
+  const ctx = useMemo(() => handCtx(events, us, n === 3 ? 3 : 4), [events, us, n])
+  // Each option's expected final rank, as a change from the AI's best option
+  // (+ = a worse finish on average).
+  const rankGap = useMemo(() => {
+    const ranks = rows.map((r) => (r.v != null && ctx ? ratesFor(ctx, r.v).rank : null))
+    const known = ranks.filter((x): x is number => x != null)
+    const best = known.length ? Math.min(...known) : null
+    return ranks.map((x) => (x != null && best != null ? x - best : null))
+  }, [rows, ctx])
+  const hasValues = rankGap.some((x) => x != null)
   const atk = a?.best_attack_discard ? plain(a.best_attack_discard) : null
   const def = a?.best_defence_discard ? plain(a.best_defence_discard) : null
 
-  const th = 'px-2 pb-1.5 text-[10px] font-normal text-muted-foreground'
+  const th = 'px-2 pb-1.5 font-sans text-[11px] font-normal text-muted-foreground'
   return (
     <Section title={t('battle.sec.compare')} className={className}>
       {rows.length === 0 ? (
@@ -151,8 +164,10 @@ export function CandidateTable({ className }: { className?: string }) {
               <tr className="text-left">
                 <th className={th}>{t('battle.col.opt')}</th>
                 <th className={cn(th, 'w-28')}>{t('battle.col.ai')}</th>
-                {hasGap && (
-                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint')}>{t('battle.rating.value')}</th>
+                {hasValues && (
+                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint')}>
+                    {t('battle.rating.value')}
+                  </th>
                 )}
                 <th className={cn(th, 'text-right')}>{t('battle.col.shanten')}</th>
                 <th className={th}>{t('battle.col.accept')}</th>
@@ -165,7 +180,7 @@ export function CandidateTable({ className }: { className?: string }) {
               {rows.map((row, i) => {
                 const tile = row.tiles[0] ? plain(row.tiles[0]) : null
                 const lead = i === 0 && row.prob != null
-                const td = cn('border-t border-border px-2 py-1.5 align-middle', lead && 'bg-ai/[0.07]')
+                const td = cn('border-t border-border/50 px-2 py-1.5 align-middle', lead && 'bg-ai/[0.07]')
                 return (
                   <tr key={row.key} className={cn(row.prob == null && row.kind !== 'hold' && 'text-muted-foreground')}>
                     <th scope="row" className={cn(td, 'text-left font-normal', lead && 'shadow-[inset_2px_0_0_var(--term-ai)]')}>
@@ -198,9 +213,9 @@ export function CandidateTable({ className }: { className?: string }) {
                         <span className="pl-6">—</span>
                       )}
                     </td>
-                    {hasGap && (
-                      <td className={cn(td, 'text-right', row.gap != null && row.gap >= 0.02 && 'text-warn')}>
-                        {row.gap == null ? '—' : row.gap < 0.0005 ? '0' : `−${row.gap.toFixed(3)}`}
+                    {hasValues && (
+                      <td className={cn(td, 'text-right', rankGap[i] != null && rankGap[i]! >= 0.02 && 'text-warn')}>
+                        {rankGap[i] == null ? '—' : rankGap[i]! < 0.005 ? '0' : `+${rankGap[i]!.toFixed(2)}`}
                       </td>
                     )}
                     <td className={cn(td, 'text-right')}>

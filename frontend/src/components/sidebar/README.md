@@ -4,7 +4,7 @@ The app shell's navigation. It has **two layouts**, chosen by viewport width.
 
 | Width | Layout | State that drives it |
 | --- | --- | --- |
-| `>= 1024px` (Tailwind `lg`) | Docked rail, 18rem pinned / 5.625rem collapsed | `isOpen` (pinned), `isHover` (peek) |
+| `>= 1024px` (Tailwind `lg`) | Docked rail, 13rem open / 4rem collapsed (click to toggle) | `isOpen` |
 | `< 1024px` | Off-screen overlay drawer + backdrop | `isDrawerOpen` |
 
 ## Files
@@ -45,5 +45,5 @@ A test in `useIsNarrow.test.ts` pins the value.
 ## Drawer state is deliberately not persisted
 
 `useSidebar` (`@/hooks/useSidebar`) persists to `localStorage` under `akagi.sidebar`, but
-`partialize` keeps only `isOpen` and `settings`. `isDrawerOpen` and `isHover` are transient
+`partialize` keeps only `isOpen` and `settings`. `isDrawerOpen` is transient
 view state — persisting the drawer would reopen it, backdrop and all, on every launch.

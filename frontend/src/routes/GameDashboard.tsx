@@ -45,14 +45,14 @@ export function GameDashboard() {
     <div className="flex h-full flex-col">
       <TopBar />
       <div className="@container/page min-h-0 flex-1 overflow-y-auto">
-        <div className="grid grid-cols-1 @5xl/page:h-full @5xl/page:grid-cols-[minmax(0,1fr)_minmax(22rem,30%)]">
-          <div className="@container/main flex min-w-0 flex-col divide-y divide-border @5xl/page:overflow-y-auto">
+        <div className="grid grid-cols-1 gap-3 p-3 @5xl/page:h-full @5xl/page:grid-cols-[minmax(0,1fr)_minmax(22rem,30%)]">
+          <div className="@container/main flex min-w-0 flex-col gap-3 @5xl/page:overflow-y-auto">
             <Decision />
             <HandRow />
             <CandidateTable />
             <Feed className="min-h-48 flex-1" />
           </div>
-          <aside className="grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:border-t-0 @5xl/page:border-l">
+          <aside className="grid min-w-0 grid-cols-1 content-start gap-3 @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:overflow-y-auto">
             <Rating />
             <Situation />
             <Opponents />

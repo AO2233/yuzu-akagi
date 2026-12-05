@@ -1,4 +1,3 @@
-import { SELF_UPDATE_ENABLED } from '@/lib/features'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from '@/components/sidebar/Sidebar'
@@ -6,8 +5,6 @@ import { NarrowTopBar } from '@/components/sidebar/NarrowTopBar'
 import { Statusbar } from '@/components/Statusbar'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
 import { Toaster } from '@/components/ui/sonner'
-import { UpdateNotifier } from '@/components/UpdateNotifier'
-import { AnnouncementsDialog } from '@/components/AnnouncementsDialog'
 import { DelayScriptUpdateDialog } from '@/components/DelayScriptUpdateDialog'
 import { MouseCalibrationBanner } from '@/components/MouseCalibrationBanner'
 import { MouseCalibrationPrompt } from '@/components/MouseCalibrationPrompt'
@@ -26,7 +23,7 @@ export default function App() {
 
   // Apply UI scale by adjusting :root font-size — the design system is
   // rem-based so this scales typography, spacing, icons, sidebar width
-  // (w-[18rem] / w-[5.625rem]), and Radix portals uniformly.
+  // (w-52 / w-16), and Radix portals uniformly.
   useEffect(() => {
     document.documentElement.style.fontSize = `${16 * scale}px`
     return () => {
@@ -40,15 +37,11 @@ export default function App() {
       <main
         className={cn(
           'h-screen flex flex-col min-w-0 overflow-hidden bg-background text-foreground transition-[margin-left] ease-in-out duration-300',
-          // Margin tracks the *pinned* width only — hover-open expands the
-          // sidebar over main content (z-20) without shifting layout, so
-          // width-sensitive pages like the Game cockpit
-          // don't re-flow every time the cursor brushes the sidebar.
           settings.disabled
             ? 'lg:ml-0'
             : isOpen
-              ? 'lg:ml-[18rem]'
-              : 'lg:ml-[5.625rem]',
+              ? 'lg:ml-52'
+              : 'lg:ml-16',
         )}
       >
         {/* Below `lg` the sidebar is an off-screen drawer, so this is the
@@ -64,8 +57,6 @@ export default function App() {
         <Statusbar />
       </main>
       <Toaster />
-      {SELF_UPDATE_ENABLED && <UpdateNotifier />}
-      <AnnouncementsDialog />
       <DelayScriptUpdateDialog />
       <MouseCalibrationPrompt />
       <InstallBlockingOverlay />

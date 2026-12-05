@@ -48,7 +48,7 @@ import {
   type Mode,
 } from '@/lib/nativeModel'
 
-export function Bots() {
+export function BotsSection() {
   const { t } = useTranslation()
   const list = useBotStore((s) => s.list)
   const setList = useBotStore((s) => s.setList)
@@ -137,28 +137,30 @@ export function Bots() {
   // Folded by default; open when there is something in it, or once the user
   // opens it. `null` = no explicit toggle yet.
   const [advancedOpen, setAdvancedOpen] = useState<boolean | null>(null)
-  const showAdvanced = advancedOpen ?? external.length > 0
+  const showAdvanced = advancedOpen ?? false
   const choices: Record<Mode, BotChoice> = {
     '4p': currentChoice(config?.bot, '4p'),
     '3p': currentChoice(config?.bot, '3p'),
   }
 
   return (
-    <div className="p-6 flex flex-col gap-4">
-      <header className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">{t('bots.title')}</h1>
-        <Button variant="outline" size="sm" onClick={refresh} disabled={loading} className="gap-1.5">
-          <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
-          {t('common.refresh')}
-        </Button>
-      </header>
-
+    <div className="flex flex-col gap-4">
       <Card>
-        <CardHeader>
+        <CardHeader className="flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle>{t('bots.choice.title')}</CardTitle>
+          <Button
+            variant="ghost"
+            size="icon"
+            onClick={refresh}
+            disabled={loading}
+            className="h-7 w-7 text-muted-foreground"
+            title={t('common.refresh')}
+            aria-label={t('common.refresh')}
+          >
+            <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
+          </Button>
         </CardHeader>
         <CardContent className="grid gap-3">
-          <p className="text-sm text-muted-foreground">{t('bots.choice.desc')}</p>
           <BotChoiceGrid
             value={choices}
             onChange={(mode, next) => void pick(mode, next)}
@@ -194,7 +196,6 @@ export function Bots() {
         </CardHeader>
         {showAdvanced && (
           <CardContent className="grid gap-3">
-            <p className="text-sm text-muted-foreground">{t('bots.external.desc')}</p>
             <Table>
               <TableHeader>
                 <TableRow>

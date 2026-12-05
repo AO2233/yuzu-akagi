@@ -70,6 +70,9 @@ pub struct GameTracker {
     rule: GameRule,
     /// The bot's own seat, captured from `start_game.id`.
     our_seat: Option<u8>,
+    /// Per seat, the river length at each chi/pon/daiminkan this hand
+    /// (riichienv-core keeps no call timing). Goes on the snapshot.
+    meld_river_at: [Vec<usize>; 4],
     /// Total events fed since process start. Useful for "is the bridge
     /// alive?" checks; not reset on game boundaries.
     pub events_seen: u64,
@@ -81,6 +84,7 @@ impl GameTracker {
             state: None,
             rule: GameRule::default_tenhou(),
             our_seat: None,
+            meld_river_at: Default::default(),
             events_seen: 0,
         }
     }
@@ -90,6 +94,24 @@ impl GameTracker {
     /// JSON conversion failure, which means a malformed event.
     pub fn handle(&mut self, ev: &AkagiEvent) -> Result<()> {
         self.events_seen += 1;
+
+        match ev {
+            AkagiEvent::StartGame { .. } | AkagiEvent::StartKyoku { .. } => {
+                self.meld_river_at = Default::default();
+            }
+            _ => {}
+        }
+        // The call happens before the caller's next discard, so the river
+        // length now is where their post-call discards start.
+        if let (Some((actor, _)), Some(tg)) = (meld_target(ev), self.state.as_ref()) {
+            let len = match tg {
+                TrackedGame::Four(s) => s.players.get(actor).map(|p| p.discards.len()),
+                TrackedGame::Three(s) => s.players.get(actor).map(|p| p.discards.len()),
+            };
+            if let (Some(len), Some(v)) = (len, self.meld_river_at.get_mut(actor)) {
+                v.push(len);
+            }
+        }
 
         if let AkagiEvent::StartGame {
             id, num_players, ..
@@ -229,9 +251,17 @@ impl GameTracker {
     /// Snapshot of the current state. Returns `None` if no game has
     /// started yet.
     pub fn snapshot(&self) -> Option<GameStateSnapshot> {
-        self.state.as_ref().map(|tg| match tg {
-            TrackedGame::Four(s) => GameStateSnapshot::from_state(s, self.our_seat),
-            TrackedGame::Three(s) => GameStateSnapshot::from_state_3p(s, self.our_seat),
+        self.state.as_ref().map(|tg| {
+            let mut snap = match tg {
+                TrackedGame::Four(s) => GameStateSnapshot::from_state(s, self.our_seat),
+                TrackedGame::Three(s) => GameStateSnapshot::from_state_3p(s, self.our_seat),
+            };
+            for p in &mut snap.players {
+                if let Some(at) = self.meld_river_at.get(p.seat as usize) {
+                    p.meld_river_at = at.clone();
+                }
+            }
+            snap
         })
     }
 
@@ -554,6 +584,32 @@ mod tests {
             pai: pai.into(),
             tsumogiri: false,
         }
+    }
+
+    /// The snapshot carries where in the caller's river each call landed,
+    /// for the "hand cuts since the last call" tenpai-rate row.
+    #[test]
+    fn snapshot_records_the_river_length_at_each_call() {
+        let mut t = GameTracker::new();
+        t.handle(&start_game()).unwrap();
+        t.handle(&start_kyoku_with_our_hand()).unwrap();
+        t.handle(&AkagiEvent::Tsumo { actor: 0, pai: "5s".into() }).unwrap();
+        t.handle(&dahai(0, "S")).unwrap();
+        t.handle(&AkagiEvent::Tsumo { actor: 1, pai: "1m".into() }).unwrap();
+        t.handle(&dahai(1, "1m")).unwrap();
+        t.handle(&AkagiEvent::Pon {
+            actor: 0,
+            target: 1,
+            pai: "1m".into(),
+            consumed: ["1m".into(), "1m".into()],
+        })
+        .unwrap();
+        let snap = t.snapshot().unwrap();
+        assert_eq!(snap.players[0].meld_river_at, vec![1]);
+        assert!(snap.players[1].meld_river_at.is_empty());
+
+        t.handle(&start_kyoku_with_our_hand()).unwrap();
+        assert!(t.snapshot().unwrap().players[0].meld_river_at.is_empty(), "a new hand starts clean");
     }
 
     #[test]

@@ -411,25 +411,17 @@ impl BotManager {
 
         // Built-in native bots (pure Rust, no Python) bypass the registry /
         // venv path entirely: no `bot.py`, no `uv sync`, weights are embedded.
-        // The runner holds the shared config and re-reads `bot.api` at every
-        // decision, so cloud inference can be toggled, re-keyed, or pointed at a
-        // different model mid-game — not just between games.
         if crate::bot::native::is_native(&bot_name) {
-            let api_backed = self.config.read().await.bot.api.is_active();
-            match crate::bot::native::build(
-                actor_id,
-                self.game_num_players,
-                self.config.clone(),
-                self.notify_tx.clone(),
-            )
-            .await
-            {
+            let built = {
+                let cfg = self.config.read().await;
+                crate::bot::native::build(actor_id, self.game_num_players, &cfg)
+            };
+            match built {
                 Ok(runner) => {
                     info!(
                         bot = %bot_name,
                         actor_id,
                         num_players = self.game_num_players,
-                        api_backed,
                         "native bot runner constructed"
                     );
                     self.emit_status(BotStatus::Ready {

@@ -5,18 +5,16 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 // Differences from the upstream registry:
 //   * Plain object spread in `setSettings` instead of immer.produce — keeps
 //     us off another runtime dep for a single shallow merge.
-//   * `isHoverOpen` defaults to true — that's the whole reason we adopted
-//     this sidebar (peek-on-hover is the headline UX).
+//   * No hover-peek: the docked sidebar changes width only on a click.
 //   * Persist key `akagi.sidebar` (was `sidebar`) — namespaced like the
 //     other Akagi localStorage entries so clearing app state stays scoped.
 //   * Dropped the `useStore` hydration shim — Vite is client-only so the
 //     persist middleware reads localStorage synchronously on first render.
 
-export type SidebarSettings = { disabled: boolean; isHoverOpen: boolean }
+export type SidebarSettings = { disabled: boolean }
 
 type SidebarStore = {
   isOpen: boolean
-  isHover: boolean
   /**
    * Overlay-drawer visibility, used only below the `lg` breakpoint where the
    * sidebar can't be docked. Independent of `isOpen`, which is the *pinned*
@@ -26,13 +24,11 @@ type SidebarStore = {
   settings: SidebarSettings
   toggleOpen: () => void
   setIsOpen: (isOpen: boolean) => void
-  setIsHover: (isHover: boolean) => void
   setDrawerOpen: (isDrawerOpen: boolean) => void
-  getOpenState: () => boolean
   setSettings: (settings: Partial<SidebarSettings>) => void
 }
 
-// `isHover` and `isDrawerOpen` are transient view state, not preferences.
+// `isDrawerOpen` is transient view state, not preferences.
 // Persisting the drawer would reopen it — backdrop and all — on every launch.
 type PersistedSidebar = Pick<SidebarStore, 'isOpen' | 'settings'>
 
@@ -40,24 +36,18 @@ export const useSidebar = create(
   persist<SidebarStore, [], [], PersistedSidebar>(
     (set, get) => ({
       isOpen: true,
-      isHover: false,
       isDrawerOpen: false,
-      settings: { disabled: false, isHoverOpen: true },
+      settings: { disabled: false },
       toggleOpen: () => set({ isOpen: !get().isOpen }),
       setIsOpen: (isOpen) => set({ isOpen }),
-      setIsHover: (isHover) => set({ isHover }),
       setDrawerOpen: (isDrawerOpen) => set({ isDrawerOpen }),
-      getOpenState: () => {
-        const s = get()
-        return s.isOpen || (s.settings.isHoverOpen && s.isHover)
-      },
       setSettings: (patch) =>
         set({ settings: { ...get().settings, ...patch } }),
     }),
     {
       name: 'akagi.sidebar',
       storage: createJSONStorage(() => localStorage),
-      partialize: (s) => ({ isOpen: s.isOpen, settings: s.settings }),
+      partialize: (s) => ({ isOpen: s.isOpen, settings: { disabled: s.settings.disabled } }),
     },
   ),
 )

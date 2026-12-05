@@ -153,5 +153,5 @@ capture, supervisor multiplexing, Settings UI toggle.
 Phase 2 (planned): Chrome-for-Testing manifest fetch + download +
 extract, macOS quarantine strip, Windows + macOS smoke testing.
 
-Phase 3 (planned): first-run wizard, `Snapshot.capture_status`
+Phase 3 (planned): `Snapshot.capture_status`
 migration, removal of `start_proxy`/`stop_proxy` aliases.

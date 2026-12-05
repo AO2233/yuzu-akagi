@@ -82,7 +82,7 @@ export function Situation({ className }: { className?: string }) {
             const p = game.players[seat]
             const me = seat === us
             const diff = p.score - mine
-            const td = cn('border-t border-border px-1.5 py-1', me && 'bg-ai/[0.07]')
+            const td = cn('border-t border-border/50 px-1.5 py-1', me && 'bg-ai/[0.07]')
             return (
               <tr key={seat} className={cn(!me && 'text-foreground/80')}>
                 <td className={cn(td, 'w-5 text-muted-foreground')}>{i + 1}</td>
@@ -105,15 +105,15 @@ export function Situation({ className }: { className?: string }) {
 
       {s.rival != null && (
         <div className="mt-3">
-          <p className="mb-1.5 font-mono text-[11px] text-muted-foreground">
+          <p className="mb-2 text-xs text-muted-foreground">
             {s.mode === 'chase'
               ? t('battle.target_chase', { seat: rivalName, gap: fmt(s.up ?? 0) })
               : t('battle.target_defend', { seat: rivalName })}
           </p>
-          <dl className="grid grid-cols-3 gap-px overflow-hidden border border-border bg-border font-mono text-xs tabular-nums">
+          <dl className="grid grid-cols-3 gap-2 font-mono text-xs tabular-nums">
             {(['direct', 'ron', 'tsumo'] as const).map((k) => (
-              <div key={k} className="flex flex-col gap-1 bg-background px-2 py-1.5">
-                <dt className="text-[10px] text-muted-foreground">{t(`battle.need.${k}`)}</dt>
+              <div key={k} className="flex flex-col gap-1 rounded-xl bg-background px-3 py-2 dark:bg-background/60">
+                <dt className="font-sans text-[11px] text-muted-foreground">{t(`battle.need.${k}`)}</dt>
                 <dd>
                   <NeedCell need={s[k]} />
                 </dd>

@@ -1,14 +1,29 @@
 import type { BotResponse, MjaiEvent } from '@/types'
+import { ctxOf, ratesFor, type Ctx, type Players } from './standing'
 import { buildTrack, type TrackStep } from './track'
 import { bestValue, valueOfMove, valuesOf } from './values'
 
 // Per-hand rating of our own play from Epsilon's values: where we stood at
-// each decision (best value on offer) and what each move that went against
-// the AI cost (best value minus the value of what we played).
+// each decision (best value on offer, also as P(1st) / P(not last)) and what
+// each move that went against the AI cost.
 
 type Tagged<T> = T & { _seq: number }
 
-export type ValuePoint = { seq: number; v: number }
+export type ValuePoint = {
+  seq: number
+  /** Best value on offer: expected final-rank utility with best play. */
+  v: number
+  /** That value as P(1st) / P(not last); null without a table to place it on. */
+  first: number | null
+  avoid: number | null
+  /** Expected final rank (1-based); null without a table. */
+  rank: number | null
+  /** What we actually played, same units; null when it couldn't be matched. */
+  played: Omit<ValuePoint, 'seq' | 'played'> | null
+}
+
+/** What a move cost against the AI's best: utility and both rates (all ≥ 0). */
+export type Loss = { v: number; first: number | null; avoid: number | null; rank: number | null }
 
 export type HandRating = {
   /** Seq of the hand's start_kyoku: identifies the hand within a game. */
@@ -23,8 +38,29 @@ export type HandRating = {
   /** Decisions in the hand (followed or not). */
   decisions: number
   deviations: number
-  /** Sum of best − played over the hand (≥ 0). */
-  loss: number
+  /** Sum of the moves' losses over the hand. */
+  loss: Loss
+}
+
+type Start = Tagged<Extract<MjaiEvent, { type: 'start_kyoku' }>>
+
+function lastStart(events: Tagged<MjaiEvent>[]): Start | null {
+  for (let i = events.length - 1; i >= 0; i--) {
+    const e = events[i]
+    if (e.type === 'start_kyoku') return e as Start
+  }
+  return null
+}
+
+/** The current hand's table for the rates, or null before its start_kyoku. */
+export function handCtx(events: Tagged<MjaiEvent>[], ourSeat: number | null, players: Players): Ctx | null {
+  const start = lastStart(events)
+  return start && ourSeat != null ? ctxOf(start, ourSeat, players) : null
+}
+
+const rated = (ctx: Ctx | null, v: number) => {
+  const r = ctx ? ratesFor(ctx, v) : null
+  return { v, first: r?.first ?? null, avoid: r?.avoid ?? null, rank: r?.rank ?? null }
 }
 
 /** The current hand's rating, or null before its start_kyoku. */
@@ -32,32 +68,42 @@ export function rateHand(
   events: Tagged<MjaiEvent>[],
   responses: Tagged<BotResponse>[],
   ourSeat: number | null,
+  players: Players,
 ): HandRating | null {
-  let start: Tagged<MjaiEvent> | null = null
-  for (let i = events.length - 1; i >= 0; i--) {
-    if (events[i].type === 'start_kyoku') {
-      start = events[i]
-      break
-    }
+  const start = lastStart(events)
+  if (!start || ourSeat == null) return null
+  const ctx = ctxOf(start, ourSeat, players)
+
+  // Every decision with values is a point; the ones we can match to the move
+  // we made also carry what that move was worth.
+  const steps = buildTrack(events, responses, ourSeat)
+  const playedAt = new Map<number, number>()
+  for (const s of steps) {
+    if (s.valuesSeq == null || !s.values) continue
+    const v = valueOfMove(s.values, s.ours)
+    if (v != null) playedAt.set(s.valuesSeq, v)
   }
-  if (!start || start.type !== 'start_kyoku' || ourSeat == null) return null
 
   const points: ValuePoint[] = []
   for (const r of responses) {
     if (r._seq <= start._seq) continue
     const vals = valuesOf(r)
     const best = vals ? bestValue(vals) : null
-    if (best != null) points.push({ seq: r._seq, v: best })
+    if (best == null) continue
+    const pv = playedAt.get(r._seq)
+    points.push({ seq: r._seq, ...rated(ctx, best), played: pv != null ? rated(ctx, pv) : null })
   }
 
-  let loss = 0
-  let rated = 0
-  const steps = buildTrack(events, responses, ourSeat)
+  const loss: Loss = { v: 0, first: 0, avoid: 0, rank: 0 }
+  let n = 0
   for (const s of steps) {
-    const l = stepLoss(s)
+    const l = stepLoss(s, ctx)
     if (l == null) continue
-    rated += 1
-    loss += l
+    n += 1
+    loss.v += l.v
+    loss.first = loss.first != null && l.first != null ? loss.first + l.first : null
+    loss.avoid = loss.avoid != null && l.avoid != null ? loss.avoid + l.avoid : null
+    loss.rank = loss.rank != null && l.rank != null ? loss.rank + l.rank : null
   }
 
   return {
@@ -66,7 +112,7 @@ export function rateHand(
     kyoku: start.kyoku,
     honba: start.honba,
     points,
-    rated,
+    rated: n,
     decisions: steps.length,
     deviations: steps.filter((s) => !s.followed).length,
     loss,
@@ -74,9 +120,16 @@ export function rateHand(
 }
 
 /** The cost of one track step, or null when it can't be rated. */
-export function stepLoss(step: Pick<TrackStep, 'values' | 'ours'>): number | null {
+export function stepLoss(step: Pick<TrackStep, 'values' | 'ours'>, ctx: Ctx | null): Loss | null {
   if (!step.values) return null
   const best = bestValue(step.values)
   const played = valueOfMove(step.values, step.ours)
-  return best == null || played == null ? null : Math.max(0, best - played)
+  if (best == null || played == null) return null
+  const v = Math.max(0, best - played)
+  if (!ctx) return { v, first: null, avoid: null, rank: null }
+  if (v === 0) return { v, first: 0, avoid: 0, rank: 0 }
+  const b = ratesFor(ctx, best)
+  const p = ratesFor(ctx, played)
+  const gain = (x: number | null, y: number | null) => (x != null && y != null ? Math.max(0, x - y) : null)
+  return { v, first: gain(b.first, p.first), avoid: gain(b.avoid, p.avoid), rank: Math.max(0, p.rank - b.rank) }
 }

@@ -1,7 +1,7 @@
 # GitHub Module
 
 Shared primitives for talking to GitHub Releases, used by `bot::install`
-(bot zips) and `updater` (Akagi's own binary). Three files:
+(bot zips). Three files:
 
 - `mod.rs` — release-metadata fetch, streaming downloads (SHA-256 on the
   fly), safe zip extraction, and the fallback iteration (`try_each`)
@@ -18,14 +18,6 @@ Shared primitives for talking to GitHub Releases, used by `bot::install`
 
 Anything fetched through a mirror is attacker-supplied until verified:
 
-- **App updates** (`updater::apply`): a valid minisign signature is
-  mandatory whenever the metadata or the zip came via a mirror. The
-  expected trusted comment is *computed* from the claimed version and
-  the running platform (`expected_asset_name`), never taken from the
-  metadata — so forged metadata pairing a fake newer tag with a genuine
-  signed older zip fails verification. `apply_update` also only acts on
-  the `UpdateInfo` stashed server-side by the last check
-  (`AppState::pending_update`); the webview never hands one back.
 - **Bot installs** (`bot::install`): verified when the release ships a
   `.minisig`; otherwise installable with a warning notification when a
   mirror was involved (bots are third-party by design — the user picked

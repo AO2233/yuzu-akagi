@@ -84,7 +84,7 @@ pub fn open<R: Runtime>(app: &AppHandle<R>, cfg: &OverlayConfig) -> tauri::Resul
     }
 
     let w = WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("index.html".into()))
-        .title("Akagi Overlay")
+        .title("Yuzu Overlay")
         .inner_size(DEFAULT_WIDTH, default_height(rows))
         .min_inner_size(MIN_WIDTH, min_height(rows))
         .decorations(false)

@@ -1,3 +1,12 @@
+Yuzu
+Copyright 2026 The Yuzu authors
+https://github.com/AO2233/yuzu-akagi
+
+Yuzu is a modified version of Akagi v3 (https://github.com/shinkuan/AkagiV3),
+distributed under the same Apache License, Version 2.0. Changes include the
+Epsilon-Prism integration, the analysis and rating views, and a redesigned
+interface. The original notice follows.
+
 Akagi v3
 Copyright 2026 Shinkuan
 
@@ -104,6 +113,20 @@ Washizu
            the bundled delay policy.
 
   See http://www.apache.org/licenses/LICENSE-2.0 for the full license text.
+
+================================================================================
+Bundled separate programs
+================================================================================
+
+--------------------------------------------------------------------------------
+Epsilon-Prism (runtime/epsilon: epsilon-bridge.jar and model weights)
+  https://github.com/AO2233/yuzu-epsilon
+  Licensed under GPL-3.0.
+
+  Shipped as a separate program that Yuzu runs as a child process and talks
+  to over stdin/stdout; it is not linked into Yuzu. Its complete source is
+  available at the address above, and its license text is in
+  runtime/epsilon/LICENSE where packaged.
 
 ================================================================================
 References (no code copied — wire format / spec / convention only)

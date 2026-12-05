@@ -29,7 +29,7 @@ export function Opponents({ className }: { className?: string }) {
       ? ORDER.map((k) => game.players.findIndex((p) => relativeKind(p.seat, us, n) === k)).filter((s) => s >= 0)
       : []
 
-  const th = 'px-1.5 pb-1.5 text-[10px] font-normal text-muted-foreground'
+  const th = 'px-1.5 pb-1.5 font-sans text-[11px] font-normal text-muted-foreground'
   return (
     <Section title={t('battle.sec.threat')} className={className}>
       <table className="w-full border-separate border-spacing-0 font-mono text-xs tabular-nums">
@@ -60,7 +60,7 @@ export function Opponents({ className }: { className?: string }) {
                 if (v != null && (!worst || v > worst.v)) worst = { tile, v }
               }
             }
-            const td = cn('border-t border-border px-1.5 py-1.5 align-middle', riichi && 'bg-bad/[0.06]')
+            const td = cn('border-t border-border/50 px-1.5 py-1.5 align-middle', riichi && 'bg-bad/[0.06]')
             return (
               <tr key={seat}>
                 <th scope="row" className={cn(td, 'text-left font-normal')} title={t(`mahjong.${kind}`)}>

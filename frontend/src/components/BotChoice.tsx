@@ -5,6 +5,7 @@
 // wizard (edits the draft).
 
 import { useTranslation } from 'react-i18next'
+import { Star, TriangleAlert } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { isNativeBot } from '@/lib/nativeBots'
 import {
@@ -64,7 +65,7 @@ export function ModeBotChoice({
       desc: t('bots.choice.epsilon_desc', { version: EPSILON_VERSION[mode] }),
       badges: (
         <>
-          <Badge variant="secondary">{t('bots.choice.recommended')}</Badge>
+          <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-400" aria-label={t('bots.choice.recommended')} />
           {installed && device && <Badge variant="outline">{device}</Badge>}
         </>
       ),
@@ -95,7 +96,7 @@ export function ModeBotChoice({
   ]
 
   return (
-    <div role="radiogroup" aria-label={mode.toUpperCase()} className="grid gap-1.5">
+    <div role="radiogroup" aria-label={mode.toUpperCase()} className="grid gap-1">
       {options.map((o) => {
         const selected = sameChoice(value, o.choice)
         // A selected option stays shown as selected even when it is blocked
@@ -109,34 +110,26 @@ export function ModeBotChoice({
             aria-checked={selected}
             disabled={off}
             onClick={() => !selected && onChange(o.choice)}
+            title={(selected && o.warn) || o.blocked || o.desc}
             className={
-              'flex items-start gap-2.5 rounded-md border px-3 py-2 text-left transition-colors ' +
-              (selected ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50') +
+              'flex h-10 items-center gap-2.5 rounded-lg px-3 text-left transition-colors ' +
+              (selected ? 'bg-background shadow-sm ring-1 ring-border' : 'hover:bg-background/60') +
               (off ? ' opacity-50 cursor-not-allowed hover:bg-transparent' : '')
             }
           >
             <span
               className={
-                'mt-1 inline-block size-3 shrink-0 rounded-full border ' +
+                'inline-block size-3 shrink-0 rounded-full border ' +
                 (selected ? 'border-primary bg-primary' : 'border-muted-foreground')
               }
             />
-            <span className="grid gap-0.5 min-w-0">
-              <span className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                {o.title}
-                {o.badges}
-              </span>
-              <span
-                className={
-                  'text-xs ' +
-                  (selected && o.warn
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-muted-foreground')
-                }
-              >
-                {selected && o.warn ? o.warn : (o.blocked ?? o.desc)}
-              </span>
+            <span className="flex min-w-0 flex-1 items-center gap-1.5 text-sm font-medium">
+              <span className="truncate">{o.title}</span>
+              {o.badges}
             </span>
+            {(o.blocked || (selected && o.warn)) && (
+              <TriangleAlert className="h-4 w-4 shrink-0 text-amber-500" aria-label={o.warn ?? o.blocked} />
+            )}
           </button>
         )
       })}
@@ -160,10 +153,10 @@ export function BotChoiceGrid({
 }) {
   const { t } = useTranslation()
   return (
-    <div className="grid gap-4 md:grid-cols-2">
+    <div className="grid gap-6 md:grid-cols-2">
       {(['4p', '3p'] as const).map((mode) => (
         <div key={mode} className="grid gap-2 content-start">
-          <span className="text-sm font-semibold">{t(`bots.choice.mode_${mode}`)}</span>
+          <span className="px-1 text-xs font-medium text-muted-foreground">{t(`bots.choice.mode_${mode}`)}</span>
           <ModeBotChoice
             mode={mode}
             value={value[mode]}

@@ -21,6 +21,8 @@ export type TrackStep = {
   seq: number
   /** Epsilon's per-action values for this decision, when it sent them. */
   values: EpsValues | null
+  /** Seq of the response those values came on. */
+  valuesSeq: number | null
 }
 
 const ACTIONS = new Set<MjaiEvent['type']>([
@@ -73,6 +75,7 @@ export function buildTrack(
   const out: TrackStep[] = []
   let pending: Move | null = null
   let pendingValues: EpsValues | null = null
+  let pendingSeq: number | null = null
   let turn = 0
 
   for (const it of items) {
@@ -80,6 +83,7 @@ export function buildTrack(
       if (ACTIONS.has(it.v.type) || it.v.type === 'none') {
         pending = move(it.v)
         pendingValues = valuesOf(it.v)
+        pendingSeq = it.v._seq
       }
       continue
     }
@@ -90,7 +94,7 @@ export function buildTrack(
     if (actor === ourSeat && ACTIONS.has(e.type)) {
       if (pending) {
         const ours = move(e)
-        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours, seq: e._seq, values: pendingValues })
+        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours, seq: e._seq, values: pendingValues, valuesSeq: pendingSeq })
       }
       pending = null
       continue
@@ -99,7 +103,7 @@ export function buildTrack(
     // Someone else moved on: a call the AI wanted has gone by.
     if (pending && actor !== ourSeat && e.type !== 'dora' && e.type !== 'reach_accepted') {
       if (CALLS.has(pending.type)) {
-        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null, seq: e._seq, values: pendingValues })
+        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null, seq: e._seq, values: pendingValues, valuesSeq: pendingSeq })
       }
       pending = null
     }

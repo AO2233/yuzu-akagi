@@ -1,6 +1,5 @@
 import { useTranslation } from 'react-i18next'
 import { useConfigStore } from '@/stores/configStore'
-import { useApiStatusStore } from '@/stores/apiStatusStore'
 import { useBotStore } from '@/stores/botStore'
 import { BOT_LABEL, botTone, TONE_DOT, type IndicatorTone } from '@/lib/statusIndicators'
 import { CaptureControl, NotificationsBell } from '@/components/StatusPopovers'
@@ -27,8 +26,6 @@ function IndicatorDot({
 export function Statusbar() {
   const { t } = useTranslation()
   const config = useConfigStore((s) => s.config)
-  const degraded = useApiStatusStore((s) => s.degraded)
-  const apiError = useApiStatusStore((s) => s.error)
   const bot = useBotStore((s) => s.status)
 
   // Bot LED — "is the recommendation engine up?". Independent of capture: the
@@ -46,8 +43,6 @@ export function Statusbar() {
   // The built-in bot's model, for each mode it is active in. Epsilon-Prism
   // chosen but not installed for a mode means that mode plays the original
   // model — say so rather than claim Epsilon.
-  void degraded
-  void apiError
   const epsilon = useEpsilonStatus()
   const nativeModes: Mode[] = []
   if (isNativeBot(config?.bot.active_4p ?? '')) nativeModes.push('4p')

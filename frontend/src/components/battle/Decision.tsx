@@ -81,7 +81,7 @@ export function Decision({ className }: { className?: string }) {
 function Stat({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex flex-col gap-1">
-      <dt className="text-[10px] leading-none text-muted-foreground">{label}</dt>
+      <dt className="font-sans text-[11px] leading-none text-muted-foreground">{label}</dt>
       <dd className="leading-none">{children}</dd>
     </div>
   )

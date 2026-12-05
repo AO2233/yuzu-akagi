@@ -2,7 +2,7 @@ import { useTranslation } from 'react-i18next'
 import { Menu as MenuIcon } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
-import { AkagiWordmark } from '@/components/BrandLogo'
+import { YuzuWordmark } from '@/components/BrandLogo'
 import { useSidebar } from '@/hooks/useSidebar'
 import { useIsNarrow } from '@/hooks/useIsNarrow'
 
@@ -34,7 +34,7 @@ export function NarrowTopBar() {
       >
         <MenuIcon className="h-5 w-5" />
       </Button>
-      <AkagiWordmark className="h-6" />
+      <YuzuWordmark className="h-7 text-sm" />
     </div>
   )
 }

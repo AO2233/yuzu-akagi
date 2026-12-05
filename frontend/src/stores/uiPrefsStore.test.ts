@@ -22,32 +22,16 @@ async function freshStore() {
   return mod
 }
 
-describe('uiPrefsStore AkagiMS promo card state', () => {
+describe('uiPrefsStore dashboard onboarding', () => {
   beforeEach(() => {
     stubLocalStorage()
   })
 
-  it('defaults to not dismissed on first launch', async () => {
+  it('persists across restarts', async () => {
     const { useUiPrefsStore } = await freshStore()
-    expect(useUiPrefsStore.getState().akagimsCardDismissed).toBe(false)
-  })
-
-  it('persists dismissal across restarts', async () => {
-    const { useUiPrefsStore } = await freshStore()
-    useUiPrefsStore.getState().markAkagimsCardDismissed()
-    expect(localStorage.getItem('akagi.announcement.akagims.card')).toBe('1')
-
-    const restarted = await freshStore()
-    expect(restarted.useUiPrefsStore.getState().akagimsCardDismissed).toBe(true)
-  })
-
-  it('keeps the card flag independent of dashboard onboarding', async () => {
-    const { useUiPrefsStore } = await freshStore()
+    expect(useUiPrefsStore.getState().dashboardOnboarded).toBe(false)
     useUiPrefsStore.getState().markDashboardOnboarded()
-    expect(useUiPrefsStore.getState().akagimsCardDismissed).toBe(false)
-
     const restarted = await freshStore()
     expect(restarted.useUiPrefsStore.getState().dashboardOnboarded).toBe(true)
-    expect(restarted.useUiPrefsStore.getState().akagimsCardDismissed).toBe(false)
   })
 })

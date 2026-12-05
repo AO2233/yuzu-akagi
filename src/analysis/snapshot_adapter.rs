@@ -121,6 +121,7 @@ fn build_opponent(snap: &GameStateSnapshot, p: &PlayerSnapshot) -> Result<Oppone
         can_ippatsu: false,
         jikaze: jikaze_for(p.seat, snap.oya, snap.num_players),
         called_from: vec![],
+        meld_discards_at: p.meld_river_at.clone(),
     })
 }
 
@@ -193,6 +194,7 @@ mod tests {
             double_riichi: false,
             riichi_declaration_index: None,
             kita_tiles: vec![],
+            meld_river_at: Vec::new(),
             drawn_tile: None,
         };
         GameStateSnapshot {

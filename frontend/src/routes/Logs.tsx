@@ -1,8 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { Circle, FolderOpen, Package, Pause, Play, RefreshCw } from 'lucide-react'
+import { ArrowDownToLine, Circle, FolderOpen, Package, Pause, Play, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import {
   Select,
@@ -161,75 +160,12 @@ export function Logs() {
   const handleScrolledAway = () => setAutoScroll(false)
 
   return (
-    <div className="p-6 flex flex-col gap-4 w-full h-full min-h-0">
+    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-6 p-8">
       <header className="flex items-center justify-between flex-wrap gap-3">
         <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold">{t('logs.title')}</h1>
-          {isViewingActive && (
-            <Badge
-              variant="outline"
-              className={
-                isLive
-                  ? 'gap-1.5 border-emerald-500/40 text-emerald-600 dark:text-emerald-300'
-                  : 'gap-1.5 border-muted-foreground/40 text-muted-foreground'
-              }
-            >
-              <Circle
-                className={`h-2 w-2 ${isLive ? 'fill-emerald-500 text-emerald-500 animate-pulse' : 'fill-muted-foreground text-muted-foreground'}`}
-              />
-              {isLive ? t('logs.live') : t('logs.paused')}
-            </Badge>
-          )}
-        </div>
-        <div className="flex gap-2 items-center flex-wrap">
-          <label className="flex items-center gap-1.5 text-sm text-muted-foreground select-none">
-            <input
-              type="checkbox"
-              checked={autoScroll}
-              onChange={(e) => setAutoScroll(e.target.checked)}
-              className="h-4 w-4 cursor-pointer"
-            />
-            {t('logs.auto_scroll')}
-          </label>
-          {isViewingActive && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => setIsLive(!isLive)}
-              className="gap-1.5"
-            >
-              {isLive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
-              {isLive ? t('logs.pause') : t('logs.resume')}
-            </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onRefresh}
-            disabled={busy}
-            className="gap-1.5"
-          >
-            <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
-            {t('common.refresh')}
-          </Button>
-          <Button variant="outline" size="sm" onClick={onOpenPack} className="gap-1.5">
-            <Package className="h-4 w-4" />
-            {t('logs.pack.button')}
-          </Button>
-          <Button size="sm" onClick={onOpenFolder} className="gap-1.5">
-            <FolderOpen className="h-4 w-4" />
-            {t('logs.open_folder')}
-          </Button>
-        </div>
-      </header>
-
-      <Card>
-        <CardContent className="flex items-center gap-3 flex-wrap py-3">
-          <span className="text-sm text-muted-foreground whitespace-nowrap">
-            {t('logs.session')}
-          </span>
+          <h1 className="text-2xl font-semibold tracking-tight">{t('logs.title')}</h1>
           <Select value={currentSession ?? ''} onValueChange={onSelectSession}>
-            <SelectTrigger className="w-[280px]">
+            <SelectTrigger className="h-8 w-[260px] border-0 bg-muted/50 font-mono text-xs">
               <SelectValue placeholder={t('logs.session_placeholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -248,8 +184,43 @@ export function Logs() {
               ))}
             </SelectContent>
           </Select>
-        </CardContent>
-      </Card>
+          {isViewingActive && (
+            <Badge
+              variant="outline"
+              className={
+                isLive
+                  ? 'gap-1.5 border-emerald-500/40 text-emerald-600 dark:text-emerald-300'
+                  : 'gap-1.5 border-muted-foreground/40 text-muted-foreground'
+              }
+            >
+              <Circle
+                className={`h-2 w-2 ${isLive ? 'fill-emerald-500 text-emerald-500 animate-pulse' : 'fill-muted-foreground text-muted-foreground'}`}
+              />
+              {isLive ? t('logs.live') : t('logs.paused')}
+            </Badge>
+          )}
+        </div>
+        <div className="flex items-center gap-1">
+          {isViewingActive && (
+            <IconBtn label={isLive ? t('logs.pause') : t('logs.resume')} onClick={() => setIsLive(!isLive)}>
+              {isLive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
+            </IconBtn>
+          )}
+          <IconBtn label={t('logs.auto_scroll')} onClick={() => setAutoScroll(!autoScroll)} active={autoScroll}>
+            <ArrowDownToLine className="h-4 w-4" />
+          </IconBtn>
+          <IconBtn label={t('common.refresh')} onClick={onRefresh} disabled={busy}>
+            <RefreshCw className={`h-4 w-4 ${busy ? 'animate-spin' : ''}`} />
+          </IconBtn>
+          <IconBtn label={t('logs.pack.button')} onClick={onOpenPack}>
+            <Package className="h-4 w-4" />
+          </IconBtn>
+          <IconBtn label={t('logs.open_folder')} onClick={onOpenFolder}>
+            <FolderOpen className="h-4 w-4" />
+          </IconBtn>
+        </div>
+      </header>
+
 
       <Tabs
         value={tab}
@@ -291,3 +262,28 @@ export function Logs() {
 // Re-export so any existing imports of `InspectorEntry` from this module
 // keep working without churning unrelated callers.
 export type { InspectorEntry }
+
+function IconBtn({
+  label, onClick, disabled, active, children,
+}: {
+  label: string
+  onClick: () => void
+  disabled?: boolean
+  active?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      onClick={onClick}
+      disabled={disabled}
+      title={label}
+      aria-label={label}
+      aria-pressed={active}
+      className={`h-9 w-9 ${active ? 'bg-accent text-foreground' : 'text-muted-foreground'}`}
+    >
+      {children}
+    </Button>
+  )
+}

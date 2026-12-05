@@ -14,9 +14,8 @@ vi.mock('react-i18next', () => ({
 function resetSidebar() {
   useSidebar.setState({
     isOpen: true,
-    isHover: false,
     isDrawerOpen: false,
-    settings: { disabled: false, isHoverOpen: true },
+    settings: { disabled: false },
   })
 }
 
@@ -49,7 +48,7 @@ describe('NarrowTopBar', () => {
 
   it('renders nothing when the user disabled the sidebar', () => {
     mockMatchMedia(true)
-    useSidebar.setState({ settings: { disabled: true, isHoverOpen: true } })
+    useSidebar.setState({ settings: { disabled: true } })
     render(<NarrowTopBar />)
     expect(screen.queryByRole('button', { name: 'sidebar.openMenu' })).toBeNull()
   })
@@ -68,7 +67,7 @@ describe('useSidebar persistence', () => {
   beforeEach(resetSidebar)
 
   it('never persists transient drawer state', () => {
-    useSidebar.setState({ isDrawerOpen: true, isHover: true })
+    useSidebar.setState({ isDrawerOpen: true })
     const persisted = JSON.parse(localStorage.getItem('akagi.sidebar') ?? '{}')
     expect(persisted.state).not.toHaveProperty('isDrawerOpen')
     expect(persisted.state).not.toHaveProperty('isHover')

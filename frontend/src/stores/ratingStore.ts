@@ -7,17 +7,50 @@ import { useNotifyStore } from './notifyStore'
 // only the last ~two hands of events, so each hand's rating is kept here as
 // it is played and the list is cleared when a new game starts.
 
+/** How the rating reads Epsilon's values: rank chances (4p only) or expected rank. */
+export type RatingMode = 'prob' | 'exp'
+
+const MODE_KEY = 'akagi.battle.ratingMode'
+
+function loadMode(): RatingMode {
+  try {
+    return localStorage.getItem(MODE_KEY) === 'exp' ? 'exp' : 'prob'
+  } catch {
+    return 'prob'
+  }
+}
+
 type RatingStore = {
   /** Seq of the start_game these hands belong to (null: not seen yet). */
   game: number | null
   hands: HandRating[]
+  /** The mode picked; 3p always reads as 'exp' (see `useRatingMode`). */
+  mode: RatingMode
 }
 
-export const useRatingStore = create<RatingStore>(() => ({ game: null, hands: [] }))
+export const useRatingStore = create<RatingStore>(() => ({ game: null, hands: [], mode: loadMode() }))
+
+export function setRatingMode(mode: RatingMode) {
+  useRatingStore.setState({ mode })
+  try {
+    localStorage.setItem(MODE_KEY, mode)
+  } catch {
+    // Not persisted; the choice still holds for this session.
+  }
+}
+
+/** The mode in effect: rank chances need a 4p table, so 3p is always 'exp'. */
+export function useRatingMode(): RatingMode {
+  const mode = useRatingStore((s) => s.mode)
+  const n = useGameStore((s) => s.game?.num_players ?? 4)
+  return n === 3 ? 'exp' : mode
+}
 
 function sync() {
   const { events, responses } = useNotifyStore.getState()
-  const ourSeat = useGameStore.getState().game?.our_seat ?? null
+  const g = useGameStore.getState().game
+  const ourSeat = g?.our_seat ?? null
+  const players = g?.num_players === 3 ? 3 : 4
 
   let game: number | null = null
   for (let i = events.length - 1; i >= 0; i--) {
@@ -26,7 +59,7 @@ function sync() {
       break
     }
   }
-  const hand = rateHand(events, responses, ourSeat)
+  const hand = rateHand(events, responses, ourSeat, players)
 
   useRatingStore.setState((s) => {
     let hands = s.hands
@@ -45,4 +78,8 @@ function sync() {
 
 useNotifyStore.subscribe((s, prev) => {
   if (s.events !== prev.events || s.responses !== prev.responses) sync()
+})
+// Our seat or the player count can land after the hand's events.
+useGameStore.subscribe((s, prev) => {
+  if (s.game?.our_seat !== prev.game?.our_seat || s.game?.num_players !== prev.game?.num_players) sync()
 })

@@ -30,7 +30,7 @@ dependencies = [
 
 [[package]]
 name = "akagi"
-version = "3.9.1"
+version = "0.1.3"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -61,7 +61,6 @@ dependencies = [
  "reqwest",
  "riichienv-core",
  "rmpv",
- "self-replace",
  "semver",
  "serde",
  "serde_json",
@@ -4698,17 +4697,6 @@ dependencies = [
  "rustc-hash",
  "servo_arc 0.4.3",
  "smallvec",
-]
-
-[[package]]
-name = "self-replace"
-version = "1.5.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "03ec815b5eab420ab893f63393878d89c90fdd94c0bcc44c07abb8ad95552fb7"
-dependencies = [
- "fastrand",
- "tempfile",
- "windows-sys 0.52.0",
 ]
 
 [[package]]

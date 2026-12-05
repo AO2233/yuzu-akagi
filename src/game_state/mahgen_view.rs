@@ -461,6 +461,7 @@ mod tests {
             double_riichi: false,
             riichi_declaration_index: None,
             kita_tiles: vec![],
+            meld_river_at: Vec::new(),
             drawn_tile: None,
         }
     }

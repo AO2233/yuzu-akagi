@@ -143,7 +143,7 @@ pub async fn install_from_github_release(
         if let Some(expected) = asset
             .digest
             .as_deref()
-            .and_then(crate::updater::check::parse_sha256_digest)
+            .and_then(parse_sha256_digest)
         {
             if !zip_digest.eq_ignore_ascii_case(&expected) {
                 let _ = tokio::fs::remove_file(&tempfile_path).await;
@@ -573,9 +573,39 @@ pub fn missing_recommended_files(bot_root: &Path) -> Vec<&'static str> {
         .collect()
 }
 
+/// Extract the hex SHA-256 portion of a GitHub asset `digest` string,
+/// which is shaped like `"sha256:abcdef..."`. Returns `None` for an
+/// empty / wrong-algorithm / wrong-shape input.
+fn parse_sha256_digest(raw: &str) -> Option<String> {
+    let (algo, hex) = raw.split_once(':')?;
+    if !algo.eq_ignore_ascii_case("sha256") {
+        return None;
+    }
+    let hex = hex.trim();
+    if hex.len() != 64 || !hex.chars().all(|c| c.is_ascii_hexdigit()) {
+        return None;
+    }
+    Some(hex.to_ascii_lowercase())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn parse_sha256_digest_accepts_and_normalises() {
+        let raw = "SHA256:ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789";
+        assert_eq!(parse_sha256_digest(raw).unwrap(), raw[7..].to_ascii_lowercase());
+    }
+
+    #[test]
+    fn parse_sha256_digest_rejects_wrong_algo_or_shape() {
+        assert!(parse_sha256_digest("md5:abc").is_none());
+        assert!(parse_sha256_digest("sha256:abc123").is_none());
+        assert!(parse_sha256_digest("nocolonhere").is_none());
+        let bad = "sha256:".to_owned() + &"z".repeat(64);
+        assert!(parse_sha256_digest(&bad).is_none());
+    }
     use tempfile::TempDir;
 
     fn asset(name: &str) -> Asset {

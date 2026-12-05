@@ -8,6 +8,7 @@
 
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import { History as HistoryIcon } from 'lucide-react'
 
 import {
   Card,
@@ -65,14 +66,9 @@ export function History() {
   )
 
   return (
-    <div className="p-6 flex flex-col gap-6 w-full">
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-8">
       <header className="flex items-center justify-between gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold">{t('history.title')}</h1>
-          <p className="text-sm text-muted-foreground">
-            {t('history.description')}
-          </p>
-        </div>
+        <h1 className="text-2xl font-semibold tracking-tight">{t('history.title')}</h1>
         <Tabs
           value={String(numPlayers)}
           onValueChange={(v) => setNumPlayers(v === '3' ? 3 : 4)}
@@ -88,7 +84,16 @@ export function History() {
         </Tabs>
       </header>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      {records.every((r) => r.num_players !== numPlayers) ? (
+        <div className="flex flex-col items-center gap-4 py-24 text-muted-foreground">
+          <div className="flex h-20 w-20 items-center justify-center rounded-full bg-muted/60">
+            <HistoryIcon className="h-9 w-9" strokeWidth={1.5} />
+          </div>
+          <span className="text-sm">{t('history.empty')}</span>
+        </div>
+      ) : (
+      <>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <FilterCard
           filter={filter}
           onChange={setFilter}
@@ -98,7 +103,7 @@ export function History() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-sm uppercase tracking-wider">
@@ -124,6 +129,8 @@ export function History() {
       <StatsTable stats={stats} />
 
       <GameList records={filtered} rule={rule} />
+      </>
+      )}
     </div>
   )
 }

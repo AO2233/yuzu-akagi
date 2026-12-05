@@ -121,16 +121,6 @@ pub struct AppState {
     /// process. Used by `update_config` to start the manager on a
     /// runtime false→true flip of `autoplay.enabled` without re-spawning.
     pub autoplay_manager_started: Arc<AtomicBool>,
-    /// Serialises in-app update operations. `check_for_update` and
-    /// `apply_update` both `try_lock()` it so the user mashing buttons
-    /// can't race two HTTP fetches or — worse — two binary swaps.
-    pub updater_lock: Arc<Mutex<()>>,
-    /// Result of the last successful `check_for_update`, and the ONLY
-    /// input `apply_update` acts on. The webview never round-trips an
-    /// `UpdateInfo` back to us — fields like `asset_url` and
-    /// `meta_source` are security policy inputs, and a compromised
-    /// frontend must not get to assert them.
-    pub pending_update: Arc<RwLock<Option<crate::updater::UpdateInfo>>>,
 }
 
 impl AppState {
@@ -176,8 +166,6 @@ impl AppState {
             bot_manager_started: Arc::new(AtomicBool::new(false)),
             autoplay_context: Arc::new(AutoplayContext::new()),
             autoplay_manager_started: Arc::new(AtomicBool::new(false)),
-            updater_lock: Arc::new(Mutex::new(())),
-            pending_update: Arc::new(RwLock::new(None)),
         }
     }
 }

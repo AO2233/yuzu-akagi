@@ -100,6 +100,9 @@ pub struct OpponentInfo {
     /// Discards taken by other players' calls — we still treat them as
     /// "this player has seen / spat out this tile" for genbutsu purposes.
     pub called_from: Vec<Tile34>,
+    /// Discard index at each chi/pon/daiminkan, in order: the discard at
+    /// that index is the one made with the call. Empty when unknown.
+    pub meld_discards_at: Vec<usize>,
 }
 
 /// Closed-form input to the analysis engine.

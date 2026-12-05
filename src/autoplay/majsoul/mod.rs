@@ -822,6 +822,7 @@ mod tests {
                 double_riichi: false,
                 riichi_declaration_index: None,
                 kita_tiles: Vec::new(),
+                meld_river_at: Vec::new(),
                 drawn_tile: None,
             })
             .collect();
@@ -1618,6 +1619,7 @@ mod tests {
                 } else {
                     Vec::new()
                 },
+                meld_river_at: Vec::new(),
                 drawn_tile: if i == seat {
                     drawn.map(|s| s.to_string())
                 } else {

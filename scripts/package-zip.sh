@@ -16,6 +16,10 @@
 #   scripts/package-zip.sh <target-triple>
 #   PKG_NAME=yuzu PKG_VERSION=0.1.0 scripts/package-zip.sh <target-triple>
 #     (name / version of the zip and its folder; default akagi-<Cargo version>)
+#   PKG_GPU=1 scripts/package-zip.sh <target-triple>
+#     (also ship the CUDA libtorch, trimmed; ~1.7 GB more. Off by default:
+#     Epsilon-Prism decides in ~4 ms on CPU vs ~3 ms on GPU, with the same
+#     values, so the CPU build is the one to ship)
 #
 # Prerequisites:
 #   1. Binary built into target/<triple>/release/akagi[.exe]
@@ -85,9 +89,43 @@ cp -RP "$UV_SRC" "$STAGE/runtime/uv/$TARGET"
 # model. Prepared by scripts/fetch-epsilon.sh.
 EPS_SRC="$ROOT/runtime/epsilon"
 if [[ -f "$EPS_SRC/epsilon-bridge.jar" ]]; then
-  cp -RP "$EPS_SRC" "$STAGE/runtime/epsilon"
+  mkdir -p "$STAGE/runtime/epsilon"
+  for f in "$EPS_SRC"/*; do
+    [[ "$(basename "$f")" == libtorch-cu130 ]] && continue
+    cp -RP "$f" "$STAGE/runtime/epsilon/"
+  done
+  # Epsilon is GPL-3.0: ship its license text with it (see NOTICE).
+  EPS_LICENSE="${EPS_LICENSE:-$ROOT/../epsilon/LICENSE}"
+  if [[ -f "$EPS_LICENSE" ]]; then
+    cp "$EPS_LICENSE" "$STAGE/runtime/epsilon/LICENSE"
+  else
+    echo "warning: Epsilon license not found at $EPS_LICENSE" >&2
+  fi
+  if [[ "${PKG_GPU:-0}" == 1 && -d "$EPS_SRC/libtorch-cu130" ]]; then
+    # Libraries libtorch only dlopens for features inference never uses
+    # (2:4 sparsity, NVSHMEM / RDMA / GPUDirect storage, the profiler, NVRTC
+    # JIT fusion, CUDA linalg, cuDNN engines). Checked on an RTX 5080: the
+    # same values for 119 decisions with and without them.
+    cp -RP "$EPS_SRC/libtorch-cu130" "$STAGE/runtime/epsilon/"
+    (cd "$STAGE/runtime/epsilon/libtorch-cu130/lib" && rm -f \
+      libcusparseLt-*.so* libnvshmem_host-*.so* libcufile-*.so* libibverbs-*.so* \
+      libmlx5-*.so* librdmacm-*.so* libnl-*.so* libnvperf_host-*.so libnvrtc-*.so* \
+      libnvrtc-builtins.so libcaffe2_nvrtc.so libtorch_cuda_linalg.so libcudnn_adv.so.9 \
+      libcudnn_cnn.so.9 libcudnn_engines_precompiled.so.9 \
+      libcudnn_engines_runtime_compiled.so.9 libcudnn_heuristic.so.9 libcudnn_ops.so.9 \
+      libcudnn_graph.so.9)
+  fi
 else
   echo "note: runtime/epsilon missing — packaging without Epsilon-Prism" >&2
+fi
+
+# Debug info is most of the binary and of python-build-standalone's libpython
+# (208 MB -> 29 MB); nothing at runtime reads it. Its bin/python3.12 is left
+# alone: stripping that executable breaks its symbol versioning.
+if [[ "$OS" == "linux" ]] && command -v strip >/dev/null; then
+  strip --strip-unneeded "$STAGE/$EXE"
+  find "$STAGE/runtime/python/$TARGET" -type f \( -name '*.so' -o -name '*.so.*' \) \
+    -exec strip --strip-unneeded {} +
 fi
 
 # yuzu launcher: checks Java / glibc / GPU, picks the Epsilon device.
@@ -99,7 +137,7 @@ cp "$ROOT/LICENSE.txt" "$STAGE/LICENSE.txt"
 cp "$ROOT/NOTICE"      "$STAGE/NOTICE"
 
 cat > "$STAGE/README.txt" <<EOF
-Akagi $VERSION — portable build ($OS-$ARCH)
+Yuzu $VERSION — portable build ($OS-$ARCH)
 
 Quick start
 -----------
@@ -107,7 +145,7 @@ Quick start
 2. Run the binary:
      Linux/macOS:  ./akagi
      Windows:      akagi.exe
-3. On first launch, Akagi creates these directories alongside the binary:
+3. On first launch, Yuzu creates these directories alongside the binary:
      config.toml   logs/   history/   ca/   mjai_bot/
 
 Platform notes
@@ -157,7 +195,8 @@ esac
 
 cat >> "$STAGE/README.txt" <<'EOF'
 
-Full documentation: https://github.com/shinkuan/AkagiV3
+Source: https://github.com/AO2233/yuzu-akagi
+Based on Akagi v3 (https://github.com/shinkuan/AkagiV3), Apache-2.0; see NOTICE.
 EOF
 
 # Pick a zip tool. windows-latest GHA runners ship 7z but not zip;

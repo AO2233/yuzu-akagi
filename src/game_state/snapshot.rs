@@ -129,6 +129,12 @@ pub struct PlayerSnapshot {
     /// The just-drawn tile, if any. Populated for the active player only.
     #[serde(default)]
     pub drawn_tile: Option<String>,
+    /// River length when each of this seat's chi/pon/daiminkan happened, in
+    /// order: the discards from that index on came after the call. The
+    /// engine keeps no call timing, so [`crate::game_state::tracker`] fills
+    /// this from the event stream; empty when unknown.
+    #[serde(default)]
+    pub meld_river_at: Vec<usize>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -196,6 +202,7 @@ impl GameStateSnapshot {
                     double_riichi: p.double_riichi_declared,
                     riichi_declaration_index: p.riichi_declaration_index,
                     kita_tiles: Vec::new(),
+                    meld_river_at: Vec::new(),
                     drawn_tile: if i as u8 == s.current_player {
                         s.drawn_tile.map(tid_to_mjai)
                     } else {
@@ -264,6 +271,7 @@ impl GameStateSnapshot {
                     double_riichi: p.double_riichi_declared,
                     riichi_declaration_index: p.riichi_declaration_index,
                     kita_tiles: p.kita_tiles.iter().copied().map(tid_to_mjai).collect(),
+                    meld_river_at: Vec::new(),
                     drawn_tile: if i as u8 == s.current_player {
                         s.drawn_tile.map(tid_to_mjai)
                     } else {

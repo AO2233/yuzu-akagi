@@ -14,7 +14,7 @@ pub use autoplay::{
     AutoplayConfig, ClickMode, DelayDistribution, DelayMode, DelayModelConfig,
     MajsoulAutoplayConfig, MouseProfile, MoveRate,
 };
-pub use bot::{BotConfig, NativeApiConfig, NativeModel};
+pub use bot::{BotConfig, NativeModel};
 pub use capture::{CaptureConfig, CaptureMode, ChromiumConfig, HttpCaptureConfig};
 pub use general::GeneralConfig;
 pub use logging::LoggingConfig;
@@ -110,7 +110,8 @@ fn write_default_config(path: &Path) -> std::io::Result<()> {
             std::fs::create_dir_all(parent)?;
         }
     }
-    let defaults = AppConfig::default();
+    let mut defaults = AppConfig::default();
+    apply_first_run_defaults(&mut defaults);
     let body = toml::to_string_pretty(&defaults).map_err(std::io::Error::other)?;
     std::fs::write(path, body)
 }
@@ -184,43 +185,50 @@ pub fn load_config(cli_path: Option<&Path>) -> (AppConfig, PathBuf) {
     };
     // Migrate legacy `[bot] active = "..."` into `active_4p` once.
     cfg.bot.migrate_legacy_active();
-    cfg.bot.disable_hidden_cloud();
     // Pre-existing configs (created before the first-run wizard landed)
     // shouldn't be hijacked into the wizard. Detect by presence of any
     // non-default field that the user must have written deliberately.
-    migrate_first_run_marker(&mut cfg, &path);
+    apply_first_run_defaults(&mut cfg);
     (cfg, path)
 }
 
-/// Existing users upgrading to a build that introduces the wizard get
-/// `first_run_completed = true` automatically — they've already run the
-/// app at least once and don't need onboarding. Detected by the config
-/// file existing on disk *and* not being a freshly-written defaults file.
-///
-/// A defaults file written by `write_default_config` contains the full
-/// serialised AppConfig; we treat any config file that lacks the new
-/// `general.first_run_completed` key as legacy (serde fills the default
-/// `false` on parse, so we flip it to `true` after parsing).
-fn migrate_first_run_marker(cfg: &mut AppConfig, path: &Path) {
+/// There is no setup wizard: a config that was never set up gets the
+/// first-run choices directly. The built-in browser capture is picked where the
+/// platform has a web client (it needs no certificate), and the config is
+/// marked set up. A config that was already set up is left alone.
+fn apply_first_run_defaults(cfg: &mut AppConfig) {
     if cfg.general.first_run_completed {
         return;
     }
-    let Ok(body) = std::fs::read_to_string(path) else {
-        return;
-    };
-    // If the file lacks the explicit key, it's a legacy file: respect the
-    // user's prior config (whatever is on disk works for them already)
-    // and skip the wizard. Fresh defaults files written by us *do* contain
-    // the explicit `first_run_completed = false` line, so they still trigger
-    // the wizard.
-    if !body.contains("first_run_completed") {
-        cfg.general.first_run_completed = true;
+    let has_web_client = matches!(cfg.platform.kind, Platform::Majsoul | Platform::Tenhou);
+    if has_web_client && cfg.capture.mode == CaptureMode::Mitm {
+        cfg.capture.mode = CaptureMode::Chromium;
     }
+    cfg.general.first_run_completed = true;
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn first_run_picks_the_browser_capture_where_there_is_a_web_client() {
+        let mut fresh = AppConfig::default();
+        apply_first_run_defaults(&mut fresh);
+        assert_eq!(fresh.capture.mode, CaptureMode::Chromium);
+        assert!(fresh.general.first_run_completed);
+
+        let mut native = AppConfig::default();
+        native.platform.kind = Platform::RiichiCity;
+        apply_first_run_defaults(&mut native);
+        assert_eq!(native.capture.mode, CaptureMode::Mitm);
+
+        // A config that was set up keeps its choice.
+        let mut set_up = AppConfig::default();
+        set_up.general.first_run_completed = true;
+        apply_first_run_defaults(&mut set_up);
+        assert_eq!(set_up.capture.mode, CaptureMode::Mitm);
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let mut d = std::env::temp_dir();
@@ -254,30 +262,6 @@ mod tests {
         std::fs::remove_dir_all(&dir).ok();
     }
 
-    /// The nested `[bot.api]` table must survive a TOML round-trip inside the
-    /// full `AppConfig` — a table field serialized among scalar `[bot]` keys is
-    /// an easy way to get "table before value" ordering wrong. Pure string
-    /// round-trip, no network: every value is a placeholder (loopback URL,
-    /// fake key, made-up model ids).
-    /// yuzu build: a stored cloud opt-in from an upstream install is dropped
-    /// on load — there is no UI left to turn it off.
-    #[test]
-    fn load_turns_hidden_cloud_inference_off() {
-        let dir = std::env::temp_dir().join(format!("akagi-cloud-off-{}", std::process::id()));
-        std::fs::create_dir_all(&dir).unwrap();
-        let path = dir.join("config.toml");
-        let mut cfg = AppConfig::default();
-        cfg.bot.api.enabled = true;
-        cfg.bot.api.key = "test-key-not-real".into();
-        std::fs::write(&path, toml::to_string_pretty(&cfg).unwrap()).unwrap();
-
-        let (loaded, _) = load_config(Some(&path));
-        assert_eq!(loaded.bot.api.enabled, bot::CLOUD_INFERENCE_ENABLED);
-        assert_eq!(loaded.bot.api.key, "test-key-not-real");
-
-        std::fs::remove_dir_all(&dir).ok();
-    }
-
     /// An older file has only `native_model`: both modes follow it. Setting
     /// one mode leaves the other where it was, and survives a round-trip.
     #[test]
@@ -302,46 +286,14 @@ mod tests {
         assert_eq!(back.bot.native_model_for(3), NativeModel::Epsilon);
     }
 
+    /// Configs from builds with cloud inference carry a `[bot.api]` table;
+    /// it is ignored now, and the rest of `[bot]` still loads.
     #[test]
-    fn bot_api_section_round_trips_through_toml() {
-        let mut cfg = AppConfig::default();
-        cfg.bot.api.enabled = true;
-        cfg.bot.api.base_url = "http://127.0.0.1:8080".into();
-        cfg.bot.api.key = "test-key-not-real".into();
-        cfg.bot.api.model_4p = "4p-model".into();
-        cfg.bot.api.model_3p = "3p-model".into();
-
-        let body = toml::to_string_pretty(&cfg).unwrap();
-        assert!(
-            body.contains("[bot.api]"),
-            "expected a [bot.api] table in:\n{body}"
-        );
-
-        let back: AppConfig = toml::from_str(&body).unwrap();
-        assert!(back.bot.api.enabled);
-        assert_eq!(back.bot.api.base_url, "http://127.0.0.1:8080");
-        assert_eq!(back.bot.api.key, "test-key-not-real");
-        assert_eq!(back.bot.api.model_4p, "4p-model");
-        assert_eq!(back.bot.api.model_3p, "3p-model");
-        assert!(back.bot.api.is_active());
-        assert_eq!(back.bot.api.model_for(3), "3p-model");
-        assert_eq!(back.bot.api.model_for(4), "4p-model");
-    }
-
-    /// A legacy config file without any `[bot.api]` section still parses, with
-    /// the API path defaulting to off (fully offline local model). The default
-    /// server URL is pre-filled but that alone must not activate the API.
-    #[test]
-    fn missing_bot_api_section_defaults_to_disabled() {
-        let legacy = "[bot]\nenabled = true\nactive_4p = \"akagi-native\"\n";
-        let cfg: AppConfig = toml::from_str(legacy).unwrap();
-        assert!(!cfg.bot.api.enabled);
-        assert!(
-            !cfg.bot.api.is_active(),
-            "default URL alone must not activate"
-        );
-        assert_eq!(cfg.bot.api.base_url, NativeApiConfig::default().base_url);
-        assert!(!cfg.bot.api.base_url.is_empty(), "URL should be pre-filled");
+    fn an_old_bot_api_section_is_ignored() {
+        let old = "[bot]\nenabled = true\nactive_4p = \"akagi-native\"\n\n[bot.api]\nenabled = true\nkey = \"x\"\n";
+        let cfg: AppConfig = toml::from_str(old).unwrap();
+        assert!(cfg.bot.enabled);
+        assert_eq!(cfg.bot.active_4p, "akagi-native");
     }
 
     #[test]

@@ -54,63 +54,14 @@ bridge to them.
   the matching mode means analysis-only for that game (no runner spawned).
 - `native` — the built-in, in-process bot (no Python, no subprocess).
   Two reserved names select it: `akagi-native` (4p) / `akagi-native3p`
-  (3p). `NativeBot` always loads the embedded pure-Rust `native_bot` candle
-  model, and re-reads `BotConfig.api` from the shared `AppConfig` at **every
-  decision**: when `is_active()`, the decision is proxied to the remote
-  inference API (see `api`) with the local model kept as a legal-action gate
-  (skip the API when we can't act) and an error/timeout fallback. Re-reading
-  per decision is what lets the user enable cloud inference, fix a mistyped
-  key, or switch models mid-game — a change resets the `Breaker` so the new
-  settings are tried on the very next move. `Breaker` is an exponential-backoff
-  circuit breaker (5s → 120s): after a failed call the API is skipped for the
-  window, so a dead server costs one slow turn per window instead of a request
-  timeout on every decision. `native::build(actor_id, num_players, config,
-  notify_tx)` seeds the session silently; `BotManager::spawn_runner` calls it
-  for the reserved names, bypassing the registry / venv path entirely.
-- `api` — `ApiClient` + free `redeem`/`health`: a `reqwest` wrapper over
-  the remote inference server (`/v3/react`, `/v3/key`, `/v3/models`,
-  `/v3/redeem`, `/healthz`). Auth is a bearer header. `react` carries its own
-  short `REACT_TIMEOUT` because it blocks the bot's turn; everything else uses
-  the client-wide `REQUEST_TIMEOUT`. Building an `ApiClient` builds a fresh
-  connection pool, so hold one and reuse it. Consumed by `NativeBot` and by the
-  `native_api_*` IPC commands (redeem a code, check a key, list models).
-  Also wraps the whole-game review surface behind the Review page:
-  `submit_review` (gzipped `POST /v3/review`, its own generous
-  `REVIEW_SUBMIT_TIMEOUT` — the server replays the full game at submit),
-  `review_status` (job poll; meta-only — result bodies are served solely
-  through the share URL), `review_share` (issue/re-issue the public link),
-  `shares` (list) and `revoke_share`. Ids interpolated into URL paths are
-  validated to ASCII alphanumerics first. The submit IPC command
-  (`native_api_review_history_game`) loads the recorded history log in Rust
-  and shapes it with `native::build_api_events`, so `/v3/review` sees the
-  identical censored perspective `/v3/react` does and the whole-game log
-  never round-trips through the webview.
-- `purchase` — the unauthenticated payment handshakes used by the in-app "Buy
-  key" flow, one per provider. PayPal: `create_order` / `create_subscription`
-  return an `approve_url` plus a `claim_secret`, and `order_result` /
-  `subscription_result` poll with that secret until the server hands back a
-  key. Creem (merchant of record): `create_checkout` serves both product kinds
-  through one endpoint and `checkout_result` is the single poll — its payload
-  reuses `OrderResult` (a subscription resolves to `key` with `days: 0`).
-  `create_order` / `create_checkout` take a `redeem` flag: with `true` the
-  server redeems the prepaid code into a key itself, so the poll — and the
-  buyer's backup email — carry the key rather than a one-time code the app has
-  already spent. Pass `false` only to renew an existing key, the one case that
-  needs the raw code, since `renew_key` exists only on `/v3/redeem`; the
-  caller branches on whichever of `OrderResult`'s `key` / `code` is set, not
-  on the flag it sent, so an older server that ignores `redeem` still degrades
-  to the classic flow. (On the Creem create, `redeem: false` is omitted from
-  the wire entirely — the endpoint is shared with subscriptions, where an
-  unexpected field risks a `400`.) Prices are server-owned — only the product
-  id crosses the wire, and no client secret is embedded in the binary.
-  Stateless like `api`; the polling state machine lives in the frontend's
-  purchase store, driven through the `native_api_*` IPC commands.
+  (3p). `NativeBot` plays the model the config selects for the mode — the
+  embedded pure-Rust `native_bot` candle model or Epsilon-Prism through its
+  sidecar — fixed for the game. `native::build(actor_id, num_players, &cfg)`
+  constructs it; `BotManager::spawn_runner` calls it for the reserved names,
+  bypassing the registry / venv path entirely.
 - `supervisor` — `run_bot_manager`: constructs the `BotManager` and drives
   its run loop off the `PostTrackerBus`. Tolerates a missing Python runtime
   — the built-in `native` bots need none.
-- `test_http` (test-only) — a tiny scripted HTTP mock shared by the `api`,
-  `purchase` and `native` tests, so they can assert on the raw request
-  (path, `Authorization` header, body) and script the response.
 
 ## Deciding what to ask
 

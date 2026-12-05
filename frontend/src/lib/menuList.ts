@@ -1,11 +1,8 @@
-import { REVIEW_ENABLED } from '@/lib/features'
 import {
-  Bot,
   Gamepad2,
   History as HistoryIcon,
   LayoutDashboard,
   ScrollText,
-  SearchCheck,
   Settings as SettingsIcon,
   type LucideIcon,
 } from 'lucide-react'
@@ -40,11 +37,7 @@ export function getMenuList(t: Translate): MenuGroup[] {
       menus: [
         { href: '/', label: t('nav.overview'), icon: LayoutDashboard },
         { href: '/game', label: t('nav.game'), icon: Gamepad2 },
-        { href: '/bots', label: t('nav.bots'), icon: Bot },
         { href: '/history', label: t('nav.history'), icon: HistoryIcon },
-        ...(REVIEW_ENABLED
-          ? [{ href: '/review', label: t('nav.review'), icon: SearchCheck }]
-          : []),
         { href: '/logs', label: t('nav.logs'), icon: ScrollText },
         { href: '/settings', label: t('nav.settings'), icon: SettingsIcon },
       ],

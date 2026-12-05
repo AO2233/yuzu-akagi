@@ -1,53 +1,31 @@
-import { REVIEW_ENABLED } from '@/lib/features'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHashRouter, redirect, RouterProvider } from 'react-router-dom'
 import 'mahgen'
 import './index.css'
 import './i18n'
+import i18next from 'i18next'
 import './stores/themeStore'
 import './stores/ratingStore'
 import App from './App.tsx'
 import { Overview } from '@/routes/Overview'
 import { GameDashboard } from '@/routes/GameDashboard'
-import { Bots } from '@/routes/Bots'
 import { History } from '@/routes/History'
-import { Review } from '@/routes/Review'
 import { Logs } from '@/routes/Logs'
 import { Settings } from '@/routes/Settings'
-import { Setup } from '@/routes/Setup'
 import { Overlay } from '@/routes/Overlay'
-import { HAS_TAURI, invoke } from '@/lib/tauri'
 import { isOverlayWindow } from '@/lib/window'
-import type { AppConfig } from '@/types'
-
-// Loader on the protected branch: bounce to /setup when first_run_completed
-// is false. The /setup route lives outside this loader so it can render
-// without recursion. Browser-only mode (no Tauri) skips the check entirely.
-const requireFirstRunCompleted = async () => {
-  if (!HAS_TAURI) return null
-  try {
-    const cfg = await invoke<AppConfig>('get_config')
-    if (!cfg.general.first_run_completed) {
-      return redirect('/setup')
-    }
-  } catch {
-    // If get_config fails the rest of the UI surfaces it; don't gate on it.
-  }
-  return null
-}
 
 const router = createHashRouter([
-  { path: '/setup', element: <Setup /> },
   {
     element: <App />,
-    loader: requireFirstRunCompleted,
     children: [
       { index: true, element: <Overview /> },
       { path: 'game', element: <GameDashboard /> },
-      { path: 'bots', element: <Bots /> },
+      // Old links: the Bots page is part of the Overview, the wizard is gone.
+      { path: 'bots', loader: () => redirect('/') },
+      { path: 'setup', loader: () => redirect('/') },
       { path: 'history', element: <History /> },
-      ...(REVIEW_ENABLED ? [{ path: 'review', element: <Review /> }] : []),
       { path: 'logs', element: <Logs /> },
       { path: 'settings', element: <Settings /> },
     ],
@@ -65,7 +43,14 @@ const root = createRoot(document.getElementById('root')!)
 // window). Stripped from production builds.
 let mock: string | null = null
 if (import.meta.env.DEV) {
-  mock = new URLSearchParams(location.search).get('mock')
+  const params = new URLSearchParams(location.search)
+  mock = params.get('mock')
+  const lang = params.get('lang')
+  if (lang) void i18next.changeLanguage(lang)
+  const theme = params.get('theme')
+  if (theme === 'dark' || theme === 'light') {
+    void import('./stores/themeStore').then((m) => m.useThemeStore.getState().setMode(theme))
+  }
   const mode = mock
   if (mode === 'overlay') {
     void import('./dev/mockBattle').then((m) => {

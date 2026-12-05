@@ -8,7 +8,34 @@ import { buildFeed, type FeedItem } from '@/lib/battle/feed'
 import { buildTrack } from '@/lib/battle/track'
 import { kindOfResponse } from '@/lib/battle/actions'
 import { kyokuLabel, relativeKind } from '@/lib/format'
+import { useSeries } from './series'
+import { useRatingMode } from '@/stores/ratingStore'
+import type { Loss } from '@/lib/battle/rating'
 import { cn } from '@/lib/utils'
+
+/** A move's cost in the rating's current reading (rates drop, rank rises). */
+function Cost({ loss, n }: { loss: Loss | null | undefined; n: number }) {
+  const { t } = useTranslation()
+  const series = useSeries(useRatingMode(), n)
+  if (!loss) return null
+  const parts = series.map((s) => {
+    const c = s.cost(loss)
+    return { label: s.label, text: c == null ? null : s.delta(s.up ? -c : c) }
+  })
+  if (parts.some((p) => p.text == null)) {
+    return <span className="ml-auto tabular-nums text-warn">−{loss.v.toFixed(3)}</span>
+  }
+  return (
+    <span className="ml-auto flex gap-2 tabular-nums text-warn" title={t('battle.rating.loss_hint')}>
+      {parts.map((p) => (
+        <span key={p.label}>
+          <span className="text-[10px] text-muted-foreground">{p.label} </span>
+          {p.text}
+        </span>
+      ))}
+    </span>
+  )
+}
 
 function Move({ m }: { m: { type: string; pai?: string } | null | undefined }) {
   if (!m) return <ActionMark kind="none" size="sm" />
@@ -34,7 +61,7 @@ export function Feed({ className }: { className?: string }) {
   const us = game?.our_seat ?? null
   const n = game?.num_players ?? 4
 
-  const items = useMemo(() => buildFeed(events, responses, us).reverse(), [events, responses, us])
+  const items = useMemo(() => buildFeed(events, responses, us, n === 3 ? 3 : 4).reverse(), [events, responses, us, n])
   const steps = useMemo(() => buildTrack(events, responses, us), [events, responses, us])
   const followed = steps.filter((s) => s.followed).length
 
@@ -91,7 +118,7 @@ export function Feed({ className }: { className?: string }) {
             <Move m={it.bot} />
             <span className="text-muted-foreground">{t('battle.feed.you')}</span>
             <Move m={it.ours} />
-            {it.loss != null && <span className="ml-auto tabular-nums text-warn">−{it.loss.toFixed(3)}</span>}
+            <Cost loss={it.loss} n={n} />
           </>
         )
       case 'missed_call':
@@ -99,7 +126,7 @@ export function Feed({ className }: { className?: string }) {
           <>
             <span className="text-warn">{t('battle.feed.missed_call')}</span>
             <Move m={it.bot} />
-            {it.loss != null && <span className="ml-auto tabular-nums text-warn">−{it.loss.toFixed(3)}</span>}
+            <Cost loss={it.loss} n={n} />
           </>
         )
       case 'win':
@@ -124,7 +151,7 @@ export function Feed({ className }: { className?: string }) {
             <li
               key={`${it.seq}-${i}`}
               className={cn(
-                'grid grid-cols-[2.25rem_1fr] items-center border-t border-border py-1.5 first:border-t-0',
+                'grid grid-cols-[2.25rem_1fr] items-center border-t border-border/50 py-1.5 first:border-t-0',
                 (it.kind === 'deviate' || it.kind === 'missed_call') && 'bg-warn/[0.06]',
               )}
             >
