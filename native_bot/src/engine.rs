@@ -119,7 +119,8 @@ pub struct Engine {
     /// The sidecar's ranking of the current decision, kept until the next event
     /// so [`Engine::reach_discard`] can answer without another round trip.
     eps_last: Option<crate::epsilon::Ranked>,
-    /// Decisions Epsilon ranked / handed to the CNN (forced moves excluded).
+    /// Decisions Epsilon ranked / handed to the CNN (forced moves excluded;
+    /// those are only rated).
     eps_stats: EpsilonStats,
 }
 
@@ -375,7 +376,8 @@ impl Engine {
 
         let candidates = build_candidates(&ranked, seat, last_discarder, drawn, reach_pai);
         let action = candidates[0].0.clone();
-        let values = if eps_used {
+        // A forced move was rated without being ranked (see `epsilon_rank`).
+        let values = if eps_used || forced {
             self.eps_last.as_ref().and_then(crate::epsilon::values_json)
         } else {
             None
@@ -420,8 +422,10 @@ impl Engine {
 
 /// Rank the legal set with Epsilon-Prism, in the same shape the CNN path
 /// produces (`rank_by_logits` order, top-N cut, riichi discard). `None` hands
-/// the decision to the CNN. A forced move skips the round trip: there is
-/// nothing to rank, and its events simply ride along with the next decision.
+/// the decision to the CNN. A forced move (e.g. every draw after riichi) has
+/// nothing to rank, so the CNN's trivial answer stands; Epsilon is still asked
+/// once so the move carries its values and final-rank chances (the rating
+/// would otherwise go blind for the rest of a riichi hand).
 #[allow(clippy::type_complexity)]
 fn epsilon_rank(
     eps: &mut Option<crate::epsilon::Session>,
@@ -432,6 +436,11 @@ fn epsilon_rank(
     np: u8,
 ) -> Option<(Vec<(Action, f32)>, Vec<f32>, Option<u8>)> {
     if forced {
+        if let Some(eps) = eps.as_mut() {
+            if last.is_none() {
+                *last = eps.decide();
+            }
+        }
         return None;
     }
     let eps = eps.as_mut()?;
