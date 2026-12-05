@@ -2,27 +2,27 @@ import { useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from '@/components/ui/sonner'
 import { useConfigStore } from '@/stores/configStore'
-import { useGameStore } from '@/stores/gameStore'
 import { TopBar } from '@/components/battle/TopBar'
-import { DecisionCard } from '@/components/battle/DecisionCard'
-import { HandLens } from '@/components/battle/HandLens'
-import { ThreatPanel } from '@/components/battle/ThreatPanel'
-import { StandingPanel } from '@/components/battle/StandingPanel'
-import { isLateGame } from '@/lib/battle/scoring'
-import { TrackPanel } from '@/components/battle/TrackPanel'
-import { cn } from '@/lib/utils'
+import { Decision } from '@/components/battle/Decision'
+import { HandRow } from '@/components/battle/HandRow'
+import { CandidateTable } from '@/components/battle/CandidateTable'
+import { Opponents } from '@/components/battle/Opponents'
+import { Situation } from '@/components/battle/Situation'
+import { Feed } from '@/components/battle/Feed'
 
 const BOT_DISABLED_TOAST_ID = 'bot-disabled-warning'
 
-// The Game page: a fixed cockpit, read top-down —
-//   the answer (decision)  |  the hand it's about (risk, ranks, flow)
-//   who's dangerous        |  where we stand       |  how we've played this hand
-// From the South round on, placement decides more than the hand does, so the
-// standing panel moves forward and widens.
+// The Game page, terminal style: data only, laid out for a second screen.
+//   main  — the AI's pick, the hand (AI% over, risk under each tile), every
+//           option as a flow (AI% → shanten → acceptance → win → value → risk),
+//           then this hand's log filling the rest of the column
+//   rail  — standing and opponents
+// The page is a size container: below 64rem the rail drops under the main
+// column and everything scrolls as one; the table sheds its acceptance tiles
+// when its own column narrows.
 export function GameDashboard() {
   const { t } = useTranslation()
   const botEnabled = useConfigStore((s) => s.config?.bot.enabled)
-  const late = useGameStore((s) => isLateGame(s.game?.bakaze))
 
   // botEnabled is undefined while config is still loading — wait for a real value.
   useEffect(() => {
@@ -43,13 +43,18 @@ export function GameDashboard() {
   return (
     <div className="flex h-full flex-col">
       <TopBar />
-      <div className="flex-1 overflow-auto">
-        <div className="grid grid-cols-1 gap-4 p-5 lg:grid-cols-12">
-          <DecisionCard className="lg:col-span-4" />
-          <HandLens className="lg:col-span-8" />
-          <ThreatPanel className={cn('lg:col-span-5', late && 'lg:order-1 lg:col-span-4')} />
-          <StandingPanel className={cn('lg:col-span-4', late && 'lg:order-0 lg:col-span-5')} />
-          <TrackPanel className="lg:order-2 lg:col-span-3" />
+      <div className="@container/page min-h-0 flex-1 overflow-y-auto">
+        <div className="grid grid-cols-1 @5xl/page:h-full @5xl/page:grid-cols-[minmax(0,1fr)_minmax(22rem,30%)]">
+          <div className="@container/main flex min-w-0 flex-col divide-y divide-border @5xl/page:overflow-y-auto">
+            <Decision />
+            <HandRow />
+            <CandidateTable />
+            <Feed className="min-h-48 flex-1" />
+          </div>
+          <aside className="grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:border-t-0 @5xl/page:border-l">
+            <Situation />
+            <Opponents />
+          </aside>
         </div>
       </div>
     </div>

@@ -31,26 +31,32 @@ export function Tile({
   )
 }
 
-/** The page's card: hairline border, no title bar — content carries itself. */
-export function Panel({
+/**
+ * A block of the Game page: a one-line mono header ruled out to the right,
+ * then the data. No card chrome — blocks are separated by the grid's lines.
+ */
+export function Section({
+  title,
+  meta,
   className,
+  bodyClassName,
   children,
-  style,
-  label,
 }: {
+  title: string
+  /** Right-hand header data (counts, totals). */
+  meta?: ReactNode
   className?: string
+  bodyClassName?: string
   children: ReactNode
-  style?: CSSProperties
-  /** Accessible name for the region (not shown). */
-  label?: string
 }) {
   return (
-    <section
-      aria-label={label}
-      className={cn('min-w-0 rounded-xl border border-border bg-card p-4', className)}
-      style={style}
-    >
-      {children}
+    <section aria-label={title} className={cn('flex min-w-0 flex-col px-4 py-3', className)}>
+      <header className="mb-2.5 flex items-center gap-2 font-mono text-[11px] leading-none text-muted-foreground">
+        <span className="font-semibold text-foreground/70">{title}</span>
+        <span className="h-px flex-1 bg-border" />
+        {meta && <span className="flex items-center gap-3 tabular-nums">{meta}</span>}
+      </header>
+      <div className={cn('min-h-0', bodyClassName)}>{children}</div>
     </section>
   )
 }

@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
-import { LayoutGrid, Sparkles } from 'lucide-react'
+import { LayoutGrid } from 'lucide-react'
 import { AutoplayChip } from './AutoplayChip'
+import { Bar } from './bits'
 import { BoardView } from './BoardView'
 import { Tile } from './Tile'
 import { OverlayToggle } from '@/components/OverlayToggle'
@@ -17,55 +18,45 @@ function WallClock() {
   if (!game) return null
   const total = liveWallSize(game.num_players)
   const left = wallLeft(game)
-  const used = 1 - left / total
   // The last quarter of the wall is where pushing gets expensive.
   const late = left / total <= 0.25
   return (
-    <div className="flex min-w-[14rem] max-w-md flex-1 items-center gap-2.5" title={t('battle.wall')}>
-      <span className="font-mono text-xs tabular-nums text-muted-foreground" title={t('battle.turn')}>
+    <div className="flex min-w-[12rem] max-w-sm flex-1 items-center gap-2.5" title={t('battle.wall')}>
+      <span className="text-muted-foreground" title={t('battle.turn')}>
         {t('battle.turn_n', { n: ourTurn(game) })}
       </span>
-      <span className="relative h-2 flex-1 overflow-hidden rounded-full bg-muted">
-        <span
-          className={cn('absolute inset-y-0 left-0 rounded-full transition-[width] duration-500', late ? 'bg-amber-500' : 'bg-sky-500')}
-          style={{ width: `${used * 100}%` }}
-        />
-        <span className="absolute inset-y-0 left-3/4 w-px bg-background" />
-      </span>
-      <span className="font-mono text-xs tabular-nums">
-        <b className={cn('text-sm', late && 'text-amber-600 dark:text-amber-400')}>{left}</b>
+      <Bar value={(1 - left / total) * 100} className="flex-1" tone={late ? 'text-warn' : 'text-foreground/50'} />
+      <span>
+        <b className={cn('text-sm', late && 'text-warn')}>{left}</b>
         <span className="text-muted-foreground">/{total}</span>
       </span>
     </div>
   )
 }
 
+const Sep = () => <span className="h-4 w-px bg-border" aria-hidden />
+
 export function TopBar() {
   const { t } = useTranslation()
   const game = useGameStore((s) => s.game)
 
   return (
-    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-5 py-2.5">
-      <h1 className="text-xl font-bold tracking-tight">{game ? kyokuLabel(game.bakaze, game.kyoku) : t('nav.game')}</h1>
+    <header className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-border px-4 py-2 font-mono text-xs tabular-nums">
+      <h1 className="font-sans text-lg font-bold">{game ? kyokuLabel(game.bakaze, game.kyoku) : t('nav.game')}</h1>
 
       {game && (
         <>
-          <div className="flex items-center gap-3 rounded-full border border-border px-3 py-1" title={t('battle.sticks')}>
-            <span className="flex items-center gap-1">
-              <img src="/100_mini.svg" alt={t('battle.honba')} className="h-5" />
-              <span className="font-mono text-sm">{game.honba}</span>
-            </span>
-            <span className="flex items-center gap-1">
-              <img src="/1000_mini.svg" alt={t('battle.kyotaku')} className="h-5" />
-              <span className="font-mono text-sm">{game.kyotaku}</span>
-            </span>
-          </div>
+          <span title={t('battle.sticks')}>
+            {t('battle.honba_n', { n: game.honba })} · {t('battle.kyotaku_n', { n: game.kyotaku })}
+          </span>
+          <Sep />
           {game.dora_markers.length > 0 && (
-            <div className="flex items-center gap-1.5" title={t('tile.dora')}>
-              <Sparkles className="size-3.5 text-amber-600 dark:text-amber-400" aria-hidden />
-              <Tile tiles={game.dora_markers} size="sm" />
-            </div>
+            <span className="flex items-center gap-1.5" title={t('tile.dora')}>
+              <span className="text-muted-foreground">{t('tile.dora')}</span>
+              <Tile tiles={game.dora_markers} size="xs" />
+            </span>
           )}
+          <Sep />
           <WallClock />
         </>
       )}

@@ -1087,6 +1087,66 @@
     "board": "Table view",
     "worst_tile": "Your most dangerous tile",
     "worst_tile_hint": "The tile in your hand most likely to deal into this player",
-    "tenpai_rate_hint": "Rule-based estimate from riichi, calls and discards — not a read of their hand"
+    "tenpai_rate_hint": "Rule-based estimate from riichi, calls and discards — not a read of their hand",
+    "sec": {
+      "decision": "Decision",
+      "hand": "Hand",
+      "compare": "Options",
+      "threat": "Opponents",
+      "standing": "Standing",
+      "feed": "This hand"
+    },
+    "col": {
+      "opt": "Option",
+      "ai": "AI",
+      "shanten": "Sh",
+      "accept": "Accept",
+      "agari": "Win",
+      "value": "Value",
+      "risk": "Risk",
+      "state": "State",
+      "safe": "Safe",
+      "worst": "Worst",
+      "score": "Score",
+      "diff": "Gap"
+    },
+    "tag": {
+      "atk": "ATK",
+      "def": "DEF"
+    },
+    "seat_full": {
+      "self": "You",
+      "shimocha": "Right",
+      "toimen": "Across",
+      "kamicha": "Left"
+    },
+    "feed": {
+      "start": "{{round}} begins · dealer {{seat}}",
+      "riichi": "{{seat}} riichi",
+      "call": "{{seat}} {{act}}",
+      "dora": "New dora indicator",
+      "deviate": "Off-AI · AI",
+      "you": "you",
+      "missed_call": "Missed call · AI",
+      "win": "{{seat}} {{act}}",
+      "draw": "Draw",
+      "empty": "Nothing yet this hand"
+    },
+    "dora_n": "Dora {{n}}",
+    "oya_you": "You deal",
+    "target_chase": "Chase {{seat}} · {{gap}}",
+    "target_defend": "{{seat}} passes you with",
+    "need": {
+      "direct": "Direct",
+      "ron": "Ron",
+      "tsumo": "Tsumo"
+    },
+    "agree": "Agree {{a}}/{{b}}",
+    "honba_n": "{{n}} honba",
+    "kyotaku_n": "{{n}} sticks",
+    "melds_n": "{{n}} calls",
+    "riichi_at": "Riichi T{{n}}",
+    "first": "Top",
+    "lead_2nd": "Lead over 2nd"
   }
 }

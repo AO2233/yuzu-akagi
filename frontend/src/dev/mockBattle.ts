@@ -152,6 +152,13 @@ export function installMock(kind: string) {
     ev({ type: 'tsumo', actor: US, pai: '?' })
     rs({ type: 'dahai', actor: US, pai: bots[i], tsumogiri: false })
     ev({ type: 'dahai', actor: US, pai, tsumogiri: false })
+    if (i === 2) ev({ type: 'pon', actor: 0, target: 2, pai: 'P', consumed: ['P', 'P'] })
+    if (i === 3) ev({ type: 'chi', actor: 0, target: 3, pai: '6s', consumed: ['7s', '8s'] })
+    if (i === 5) {
+      ev({ type: 'reach', actor: 3 })
+      ev({ type: 'dahai', actor: 3, pai: '6p', tsumogiri: false })
+      ev({ type: 'reach_accepted', actor: 3 })
+    }
     if (i === 4) {
       ev({ type: 'dahai', actor: 0, pai: 'E', tsumogiri: false })
       rs({ type: 'pon', actor: US, target: 0, pai: 'E', consumed: ['E', 'E'] })

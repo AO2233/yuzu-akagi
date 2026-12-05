@@ -1087,6 +1087,66 @@
     "board": "牌桌視圖",
     "worst_tile": "我最危險的牌",
     "worst_tile_hint": "我手裡對這家放銃率最高的牌",
-    "tenpai_rate_hint": "依立直、副露與捨牌數的規則估算，不是對其手牌的預測"
+    "tenpai_rate_hint": "依立直、副露與捨牌數的規則估算，不是對其手牌的預測",
+    "sec": {
+      "decision": "決策",
+      "hand": "手牌",
+      "compare": "候選對比",
+      "threat": "對手",
+      "standing": "局勢",
+      "feed": "本局流"
+    },
+    "col": {
+      "opt": "選項",
+      "ai": "AI",
+      "shanten": "向聽",
+      "accept": "進張",
+      "agari": "和率",
+      "value": "打點",
+      "risk": "銃%",
+      "state": "狀態",
+      "safe": "安牌",
+      "worst": "最危險",
+      "score": "點數",
+      "diff": "差距"
+    },
+    "tag": {
+      "atk": "攻",
+      "def": "守"
+    },
+    "seat_full": {
+      "self": "你",
+      "shimocha": "下家",
+      "toimen": "對家",
+      "kamicha": "上家"
+    },
+    "feed": {
+      "start": "{{round}} 開局 · 親 {{seat}}",
+      "riichi": "{{seat}} 立直",
+      "call": "{{seat}} {{act}}",
+      "dora": "新寶牌指示",
+      "deviate": "偏離 · AI",
+      "you": "你",
+      "missed_call": "漏鳴 · AI 想",
+      "win": "{{seat}} {{act}}",
+      "draw": "流局",
+      "empty": "本局暫無記錄"
+    },
+    "dora_n": "寶 {{n}}",
+    "oya_you": "你是親",
+    "target_chase": "追{{seat}} · 差 {{gap}}",
+    "target_defend": "{{seat}}逆轉你需要",
+    "need": {
+      "direct": "直擊",
+      "ron": "榮和",
+      "tsumo": "自摸"
+    },
+    "agree": "一致 {{a}}/{{b}}",
+    "honba_n": "{{n}} 本場",
+    "kyotaku_n": "供託 {{n}}",
+    "melds_n": "副露 {{n}}",
+    "riichi_at": "立直 {{n}}巡",
+    "first": "首位",
+    "lead_2nd": "領先次選"
   }
 }

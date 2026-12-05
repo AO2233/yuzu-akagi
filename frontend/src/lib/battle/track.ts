@@ -16,6 +16,8 @@ export type TrackStep = {
   bot: Move
   /** What we did instead; null = let a call go by. */
   ours: Move | null
+  /** Stream position of our move, or of the event that passed the call by. */
+  seq: number
 }
 
 const ACTIONS = new Set<MjaiEvent['type']>([
@@ -81,7 +83,7 @@ export function buildTrack(
     if (actor === ourSeat && ACTIONS.has(e.type)) {
       if (pending) {
         const ours = move(e)
-        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours })
+        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours, seq: e._seq })
       }
       pending = null
       continue
@@ -90,7 +92,7 @@ export function buildTrack(
     // Someone else moved on: a call the AI wanted has gone by.
     if (pending && actor !== ourSeat && e.type !== 'dora' && e.type !== 'reach_accepted') {
       if (CALLS.has(pending.type)) {
-        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null })
+        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null, seq: e._seq })
       }
       pending = null
     }

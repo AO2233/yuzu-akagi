@@ -1087,6 +1087,66 @@
     "board": "卓ビュー",
     "worst_tile": "自分の最危険牌",
     "worst_tile_hint": "自分の手牌でこの家に最も放銃しやすい牌",
-    "tenpai_rate_hint": "リーチ・副露・捨て牌数からのルール推定（手牌の読みではない）"
+    "tenpai_rate_hint": "リーチ・副露・捨て牌数からのルール推定（手牌の読みではない）",
+    "sec": {
+      "decision": "判断",
+      "hand": "手牌",
+      "compare": "候補比較",
+      "threat": "他家",
+      "standing": "局況",
+      "feed": "この局"
+    },
+    "col": {
+      "opt": "候補",
+      "ai": "AI",
+      "shanten": "向聴",
+      "accept": "受入",
+      "agari": "和率",
+      "value": "打点",
+      "risk": "銃%",
+      "state": "状態",
+      "safe": "安牌",
+      "worst": "最危険",
+      "score": "点数",
+      "diff": "差"
+    },
+    "tag": {
+      "atk": "攻",
+      "def": "守"
+    },
+    "seat_full": {
+      "self": "自分",
+      "shimocha": "下家",
+      "toimen": "対面",
+      "kamicha": "上家"
+    },
+    "feed": {
+      "start": "{{round}} 開始 · 親 {{seat}}",
+      "riichi": "{{seat}} リーチ",
+      "call": "{{seat}} {{act}}",
+      "dora": "新ドラ表示",
+      "deviate": "不一致 · AI",
+      "you": "自分",
+      "missed_call": "鳴き逃し · AI",
+      "win": "{{seat}} {{act}}",
+      "draw": "流局",
+      "empty": "この局の記録なし"
+    },
+    "dora_n": "ドラ {{n}}",
+    "oya_you": "親番",
+    "target_chase": "{{seat}}まで {{gap}}",
+    "target_defend": "{{seat}}の逆転条件",
+    "need": {
+      "direct": "直撃",
+      "ron": "出和了",
+      "tsumo": "ツモ"
+    },
+    "agree": "一致 {{a}}/{{b}}",
+    "honba_n": "{{n}} 本場",
+    "kyotaku_n": "供託 {{n}}",
+    "melds_n": "副露 {{n}}",
+    "riichi_at": "{{n}}巡目リーチ",
+    "first": "トップ",
+    "lead_2nd": "第2候補との差"
   }
 }
