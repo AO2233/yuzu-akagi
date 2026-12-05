@@ -8,6 +8,7 @@ import { HandRow } from '@/components/battle/HandRow'
 import { CandidateTable } from '@/components/battle/CandidateTable'
 import { Opponents } from '@/components/battle/Opponents'
 import { Situation } from '@/components/battle/Situation'
+import { Rating } from '@/components/battle/Rating'
 import { Feed } from '@/components/battle/Feed'
 
 const BOT_DISABLED_TOAST_ID = 'bot-disabled-warning'
@@ -52,6 +53,7 @@ export function GameDashboard() {
             <Feed className="min-h-48 flex-1" />
           </div>
           <aside className="grid min-w-0 grid-cols-1 divide-y divide-border border-t border-border @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:border-t-0 @5xl/page:border-l">
+            <Rating />
             <Situation />
             <Opponents />
           </aside>

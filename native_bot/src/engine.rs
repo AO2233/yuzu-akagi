@@ -93,6 +93,9 @@ pub struct Decision {
     /// can only play `action`. Callers that pay per query (the online API) use
     /// this to answer locally instead of spending a call on a foregone move.
     pub forced: bool,
+    /// Epsilon-Prism's value for every legal action it ranked, when it made
+    /// this decision (see [`crate::epsilon::values_json`]); `None` on the CNN.
+    pub values: Option<serde_json::Value>,
 }
 
 enum Backend {
@@ -277,6 +280,7 @@ impl Engine {
     /// legal action (not our turn / nothing to respond to).
     pub fn decide(&mut self) -> Result<Option<Decision>> {
         let seat = self.seat;
+        let mut eps_used = false;
         let (mut ranked, logits, last_discarder, drawn, reach_pai, forced) = match &mut self.backend
         {
             Backend::Four { state, model } => {
@@ -298,6 +302,7 @@ impl Engine {
                     forced,
                     4,
                 ) {
+                    eps_used = true;
                     (ranked, logits, last_discarder, drawn, reach_pai, forced)
                 } else {
                     let logits = model.forward_logits(&obs)?;
@@ -329,6 +334,7 @@ impl Engine {
                     forced,
                     3,
                 ) {
+                    eps_used = true;
                     (ranked, logits, last_discarder, drawn, reach_pai, forced)
                 } else {
                     let logits = model.forward_logits(&obs)?;
@@ -361,11 +367,17 @@ impl Engine {
 
         let candidates = build_candidates(&ranked, seat, last_discarder, drawn, reach_pai);
         let action = candidates[0].0.clone();
+        let values = if eps_used {
+            self.eps_last.as_ref().and_then(crate::epsilon::values_json)
+        } else {
+            None
+        };
         Ok(Some(Decision {
             action,
             candidates,
             logits,
             forced,
+            values,
         }))
     }
 

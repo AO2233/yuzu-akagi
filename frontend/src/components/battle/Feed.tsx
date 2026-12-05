@@ -91,6 +91,7 @@ export function Feed({ className }: { className?: string }) {
             <Move m={it.bot} />
             <span className="text-muted-foreground">{t('battle.feed.you')}</span>
             <Move m={it.ours} />
+            {it.loss != null && <span className="ml-auto tabular-nums text-warn">−{it.loss.toFixed(3)}</span>}
           </>
         )
       case 'missed_call':
@@ -98,6 +99,7 @@ export function Feed({ className }: { className?: string }) {
           <>
             <span className="text-warn">{t('battle.feed.missed_call')}</span>
             <Move m={it.bot} />
+            {it.loss != null && <span className="ml-auto tabular-nums text-warn">−{it.loss.toFixed(3)}</span>}
           </>
         )
       case 'win':

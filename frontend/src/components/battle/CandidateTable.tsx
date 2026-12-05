@@ -5,6 +5,7 @@ import { Bar, Risk } from './bits'
 import { Section, Tile } from './Tile'
 import { useAnalysis, useDecision } from '@/lib/battle/useBattle'
 import type { ActionKind } from '@/lib/battle/actions'
+import { bestValue, valueOfCandidate, valueOfMove, valuesOf } from '@/lib/battle/values'
 import { plain, resultFor } from '@/lib/battle/tiles'
 import { TILE_LABELS_34, tileIdx } from '@/lib/tileIdx'
 import { cn } from '@/lib/utils'
@@ -19,6 +20,8 @@ type Row = {
   /** Analyser result after this option (discard tile, or the hand as held). */
   r: Hand13Result | null
   risk: number | null
+  /** Rank points behind the AI's best option (Epsilon values); null: none. */
+  gap: number | null
 }
 
 const MAX_ROWS = 7
@@ -41,6 +44,9 @@ function useRows(): Row[] {
   return useMemo(() => {
     const rows: Row[] = []
     const seen = new Set<string>()
+    const vals = d ? valuesOf(d.response) : null
+    const best = vals ? bestValue(vals) : null
+    const gap = (v: number | null) => (best != null && v != null ? best - v : null)
     for (const c of d?.candidates ?? []) {
       const tile = c.kind === 'dahai' || c.kind === 'reach' ? c.tiles[0] : undefined
       const key = `${c.kind}:${c.tiles.join(',')}`
@@ -54,6 +60,7 @@ function useRows(): Row[] {
         prob: c.prob,
         r: tile ? resultFor(a, tile) : null,
         risk: riskAt(a, tile),
+        gap: vals ? gap(valueOfCandidate(vals, c)) : null,
       })
     }
     if (a?.state === 'discard14' && a.hand14) {
@@ -62,11 +69,19 @@ function useRows(): Row[] {
         const k = `dahai:${plain(c.discard)}`
         if (seen.has(k)) continue
         seen.add(k)
-        rows.push({ key: k, kind: 'dahai', tiles: [c.discard], prob: null, r: c.result, risk: riskAt(a, c.discard) })
+        rows.push({
+          key: k,
+          kind: 'dahai',
+          tiles: [c.discard],
+          prob: null,
+          r: c.result,
+          risk: riskAt(a, c.discard),
+          gap: vals ? gap(valueOfMove(vals, { type: 'dahai', pai: c.discard })) : null,
+        })
       }
     }
     if (a?.state === 'wait13' && a.hand13 && rows.every((x) => x.r == null)) {
-      rows.push({ key: 'hold', kind: 'hold', tiles: [], prob: null, r: a.hand13, risk: null })
+      rows.push({ key: 'hold', kind: 'hold', tiles: [], prob: null, r: a.hand13, risk: null, gap: null })
     }
     return rows.slice(0, MAX_ROWS)
   }, [d, a])
@@ -120,6 +135,7 @@ export function CandidateTable({ className }: { className?: string }) {
   const { t } = useTranslation()
   const a = useAnalysis()
   const rows = useRows()
+  const hasGap = rows.some((r) => r.gap != null)
   const atk = a?.best_attack_discard ? plain(a.best_attack_discard) : null
   const def = a?.best_defence_discard ? plain(a.best_defence_discard) : null
 
@@ -135,6 +151,9 @@ export function CandidateTable({ className }: { className?: string }) {
               <tr className="text-left">
                 <th className={th}>{t('battle.col.opt')}</th>
                 <th className={cn(th, 'w-28')}>{t('battle.col.ai')}</th>
+                {hasGap && (
+                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint')}>{t('battle.rating.value')}</th>
+                )}
                 <th className={cn(th, 'text-right')}>{t('battle.col.shanten')}</th>
                 <th className={th}>{t('battle.col.accept')}</th>
                 <th className={cn(th, 'w-24')}>{t('battle.col.agari')}</th>
@@ -179,6 +198,11 @@ export function CandidateTable({ className }: { className?: string }) {
                         <span className="pl-6">—</span>
                       )}
                     </td>
+                    {hasGap && (
+                      <td className={cn(td, 'text-right', row.gap != null && row.gap >= 0.02 && 'text-warn')}>
+                        {row.gap == null ? '—' : row.gap < 0.0005 ? '0' : `−${row.gap.toFixed(3)}`}
+                      </td>
+                    )}
                     <td className={cn(td, 'text-right')}>
                       {row.r ? (row.r.shanten <= 0 ? <span className="text-good">{t('battle.tenpai_short')}</span> : row.r.shanten) : '—'}
                     </td>

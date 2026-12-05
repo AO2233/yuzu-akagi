@@ -701,7 +701,15 @@ fn null_is_ranked_pass(
 /// Build the reply pair (mjai action + HUD card) from the local model's
 /// decision — the fallback when the API path is unavailable.
 fn local_reply(local: &Decision, seat: u8) -> (MjaiEvent, Option<Value>) {
-    let meta = build_show_meta(&local.candidates);
+    let mut meta = build_show_meta(&local.candidates);
+    // Epsilon's per-action values ride along for the Game page's expected
+    // rank points and per-move loss.
+    if let Some(values) = &local.values {
+        let m = meta.get_or_insert_with(|| Value::Object(Default::default()));
+        if let Some(obj) = m.as_object_mut() {
+            obj.insert("values".into(), values.clone());
+        }
+    }
     (bot_action_to_mjai(local.action.clone(), seat), meta)
 }
 

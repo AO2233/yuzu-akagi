@@ -1147,6 +1147,21 @@
     "melds_n": "{{n}} calls",
     "riichi_at": "Riichi T{{n}}",
     "first": "Top",
-    "lead_2nd": "Lead over 2nd"
+    "lead_2nd": "Lead over 2nd",
+    "rating": {
+      "title": "Rating",
+      "rp": "Rank pts",
+      "rp_hint": "Epsilon's expected end-of-hand rank points (4p 1st–4th = +0.667 / +0.333 / 0 / −1; 3p 1st–3rd = +1 / 0 / −1)",
+      "delta": "This hand",
+      "hand": "Hand",
+      "game": "Game",
+      "loss": "Loss",
+      "loss_hint": "Sum over moves of the AI's best value minus the value of the move played",
+      "dev": "Off-AI",
+      "agree": "Agree",
+      "none": "This model reports no values (needs Epsilon-Prism)",
+      "value": "Δ value",
+      "value_hint": "Rank points behind the AI's best option"
+    }
   }
 }

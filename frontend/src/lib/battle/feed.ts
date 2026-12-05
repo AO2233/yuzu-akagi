@@ -1,5 +1,6 @@
 import type { BotResponse, MjaiEvent } from '@/types'
 import { buildTrack } from './track'
+import { stepLoss } from './rating'
 
 // The hand as a log, newest last: what the table did that changes how we
 // should play (riichi, calls, new dora, the end), and every move where we
@@ -26,6 +27,8 @@ export type FeedItem = {
   /** The action's mjai type, for calls and wins. */
   act?: string
   tiles?: string[]
+  /** Deviations: rank points the move cost by Epsilon's values (null: unknown). */
+  loss?: number | null
   /** Deviations: what the AI wanted vs. what we did. */
   bot?: { type: string; pai?: string }
   ours?: { type: string; pai?: string } | null
@@ -102,6 +105,7 @@ export function buildFeed(
       turn: s.turn,
       kind: s.ours ? 'deviate' : 'missed_call',
       bot: { type: s.bot.type, pai: s.bot.pai },
+      loss: stepLoss(s),
       ours: s.ours ? { type: s.ours.type, pai: s.ours.pai } : null,
     })
   }

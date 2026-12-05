@@ -148,9 +148,21 @@ export function installMock(kind: string) {
   ev({ type: 'start_kyoku', bakaze: game.bakaze, dora_marker: '3s', kyoku: game.kyoku, honba: 1, kyotaku: 1, oya: game.oya, scores: [], tehais: [] })
   const ours = ['N', 'C', '1s', '9m', 'F', '1p', '6p']
   const bots = ['N', 'C', '1s', '1s', 'F', '1p', '6p']
+  // Epsilon values: our standing drifts, and the turn-4 deviation costs.
+  const base = [0.12, 0.13, 0.11, 0.1, 0.06, 0.05, 0.04]
+  const vals = (best: string, v: number, alt: string, cost: number) => ({
+    greedy: 0,
+    cands: [
+      { type: 'dahai', pai: best, p: 0.7, v },
+      { type: 'dahai', pai: alt, p: 0.3, v: v - cost },
+    ],
+  })
   ours.forEach((pai, i) => {
     ev({ type: 'tsumo', actor: US, pai: '?' })
-    rs({ type: 'dahai', actor: US, pai: bots[i], tsumogiri: false })
+    rs({
+      type: 'dahai', actor: US, pai: bots[i], tsumogiri: false,
+      meta: { values: vals(bots[i], base[i], pai === bots[i] ? 'S' : pai, pai === bots[i] ? 0.03 : 0.041) },
+    })
     ev({ type: 'dahai', actor: US, pai, tsumogiri: false })
     if (i === 2) ev({ type: 'pon', actor: 0, target: 2, pai: 'P', consumed: ['P', 'P'] })
     if (i === 3) ev({ type: 'chi', actor: 0, target: 3, pai: '6s', consumed: ['7s', '8s'] })
@@ -161,7 +173,10 @@ export function installMock(kind: string) {
     }
     if (i === 4) {
       ev({ type: 'dahai', actor: 0, pai: 'E', tsumogiri: false })
-      rs({ type: 'pon', actor: US, target: 0, pai: 'E', consumed: ['E', 'E'] })
+      rs({
+        type: 'pon', actor: US, target: 0, pai: 'E', consumed: ['E', 'E'],
+        meta: { values: { greedy: 0, cands: [{ type: 'pon', pai: 'E', consumed: ['E', 'E'], p: 0.6, v: 0.07 }, { type: 'none', p: 0.4, v: 0.052 }] } },
+      })
       ev({ type: 'tsumo', actor: 2, pai: '?' })
     }
   })
@@ -177,6 +192,17 @@ export function installMock(kind: string) {
           { label: 'Discard', type: 'dahai', pais: ['2m'], value: '9%', prob: 0.09 },
           { label: 'Discard', type: 'dahai', pais: ['E'], value: '3%', prob: 0.03 },
           { label: 'Riichi', type: 'reach', pais: ['9p'], value: '2%', prob: 0.02 },
+        ],
+      },
+      values: {
+        greedy: 0,
+        cands: [
+          { type: 'dahai', pai: '9p', p: 0.62, v: 0.031 },
+          { type: 'dahai', pai: '5m', p: 0.24, v: 0.024 },
+          { type: 'dahai', pai: '2m', p: 0.09, v: 0.009 },
+          { type: 'dahai', pai: 'E', p: 0.03, v: -0.022 },
+          { type: 'reach', pai: '9p', p: 0.02, v: -0.04 },
+          { type: 'dahai', pai: '6s', p: 0.0, v: 0.018 },
         ],
       },
     },

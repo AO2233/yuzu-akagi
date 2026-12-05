@@ -1,4 +1,5 @@
 import type { BotResponse, MjaiEvent } from '@/types'
+import { valuesOf, type EpsValues } from './values'
 
 // "Did we play what the AI said?" for the current hand, rebuilt from the two
 // tagged streams the notify store keeps (`mjai-event` and `bot-response` share
@@ -18,6 +19,8 @@ export type TrackStep = {
   ours: Move | null
   /** Stream position of our move, or of the event that passed the call by. */
   seq: number
+  /** Epsilon's per-action values for this decision, when it sent them. */
+  values: EpsValues | null
 }
 
 const ACTIONS = new Set<MjaiEvent['type']>([
@@ -69,11 +72,15 @@ export function buildTrack(
 
   const out: TrackStep[] = []
   let pending: Move | null = null
+  let pendingValues: EpsValues | null = null
   let turn = 0
 
   for (const it of items) {
     if (it.kind === 'r') {
-      if (ACTIONS.has(it.v.type) || it.v.type === 'none') pending = move(it.v)
+      if (ACTIONS.has(it.v.type) || it.v.type === 'none') {
+        pending = move(it.v)
+        pendingValues = valuesOf(it.v)
+      }
       continue
     }
     const e = it.v
@@ -83,7 +90,7 @@ export function buildTrack(
     if (actor === ourSeat && ACTIONS.has(e.type)) {
       if (pending) {
         const ours = move(e)
-        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours, seq: e._seq })
+        out.push({ turn: Math.max(1, turn), followed: same(pending, ours), bot: pending, ours, seq: e._seq, values: pendingValues })
       }
       pending = null
       continue
@@ -92,7 +99,7 @@ export function buildTrack(
     // Someone else moved on: a call the AI wanted has gone by.
     if (pending && actor !== ourSeat && e.type !== 'dora' && e.type !== 'reach_accepted') {
       if (CALLS.has(pending.type)) {
-        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null, seq: e._seq })
+        out.push({ turn: Math.max(1, turn), followed: false, bot: pending, ours: null, seq: e._seq, values: pendingValues })
       }
       pending = null
     }

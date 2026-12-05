@@ -581,6 +581,37 @@ impl Drop for Session {
     }
 }
 
+/// Every candidate with its value, for the HUD: `{"greedy": i, "cands":
+/// [{type, pai?, consumed?, tsumo?, v}]}` in the sidecar's order. Values are
+/// in the policy's utility (expected end-of-hand rank points: 2/3, 1/3, 0,
+/// -1 for 1st..4th in 4p). `None` when the policy reports no values.
+pub fn values_json(r: &Ranked) -> Option<Value> {
+    if r.cands.iter().all(|c| c.v.is_none()) {
+        return None;
+    }
+    let cands: Vec<Value> = r
+        .cands
+        .iter()
+        .map(|c| {
+            let mut o = serde_json::Map::new();
+            o.insert("type".into(), json!(c.kind));
+            if let Some(p) = &c.pai {
+                o.insert("pai".into(), json!(p));
+            }
+            if let Some(cs) = &c.consumed {
+                o.insert("consumed".into(), json!(cs));
+            }
+            if let Some(t) = c.tsumo {
+                o.insert("tsumo".into(), json!(t));
+            }
+            o.insert("p".into(), json!(c.p));
+            o.insert("v".into(), json!(c.v));
+            Value::Object(o)
+        })
+        .collect();
+    Some(json!({ "greedy": r.greedy, "cands": cands }))
+}
+
 /// The riichi discard Epsilon would declare with: the played reach if that is
 /// its choice, else its likeliest reach.
 pub fn best_reach_pai(r: &Ranked) -> Option<String> {
