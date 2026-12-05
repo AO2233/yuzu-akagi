@@ -121,6 +121,11 @@ pub struct PlayerInfo34 {
     pub melds: Vec<Meld34>,
     /// Number of red-fives we hold (in hand + melds).
     pub aka_count: u8,
+    /// Red fives in the closed hand, per suit (m, p, s). Melds carry their
+    /// own in `Meld34::aka_count`.
+    pub hand_aka: [u8; 3],
+    /// 3p: north tiles set aside (kita / nukidora); each is a dora.
+    pub kita_count: u8,
     /// Dora-indicator tiles (the discards on the wall, not the active doras).
     pub dora_indicators: Vec<Tile34>,
     /// Round wind tile (`E`/`S`/`W`/`N`).
@@ -210,6 +215,16 @@ pub struct PlayerInfo34Builder {
     info: PlayerInfo34,
 }
 
+/// Suit (0 = m, 1 = p, 2 = s) of a five's tile-34 index; None otherwise.
+pub fn five_suit(idx: u8) -> Option<usize> {
+    match idx {
+        4 => Some(0),
+        13 => Some(1),
+        22 => Some(2),
+        _ => None,
+    }
+}
+
 impl Default for PlayerInfo34 {
     fn default() -> Self {
         PlayerInfo34 {
@@ -218,6 +233,8 @@ impl Default for PlayerInfo34 {
             hand: [0u8; TILE_COUNT],
             melds: Vec::new(),
             aka_count: 0,
+            hand_aka: [0; 3],
+            kita_count: 0,
             dora_indicators: Vec::new(),
             bakaze: Tile34(super::tile::HONOR_E),
             jikaze: Tile34(super::tile::HONOR_E),
@@ -240,6 +257,9 @@ impl PlayerInfo34Builder {
         self.info.hand[t.idx() as usize] += 1;
         if mjai.ends_with('r') {
             self.info.aka_count += 1;
+            if let Some(suit) = five_suit(t.idx()) {
+                self.info.hand_aka[suit] += 1;
+            }
         }
         self
     }

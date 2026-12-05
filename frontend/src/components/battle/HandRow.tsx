@@ -39,7 +39,11 @@ export function HandRow({ className }: { className?: string }) {
 
   const us = game?.our_seat
   const melds = us != null ? (game?.players[us]?.melds ?? []) : []
-  const dora = game ? countDora([...all, ...melds.flatMap((m) => m.tiles)], game.dora_markers, game.num_players) : 0
+  // 3p: every kita is a dora of its own, and counts again when north is dora.
+  const kita = us != null ? (game?.players[us]?.kita_tiles ?? []) : []
+  const dora = game
+    ? countDora([...all, ...melds.flatMap((m) => m.tiles), ...kita], game.dora_markers, game.num_players) + kita.length
+    : 0
   const furiten = a?.state === 'wait13' ? a.hand13?.is_furiten : false
   const shanten = a?.shanten
 

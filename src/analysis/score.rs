@@ -5,13 +5,22 @@
 //!   - dama (no riichi),
 //!   - riichi (closed hands only).
 //!
-//! Ura-dora is ignored (no information at decision time). Yakuhai-only
-//! correctness depends on round/seat winds being passed through.
+//! Dora indicators, red fives (hand and melds) and, in 3p, kita all count;
+//! 3p hands go through riichienv's sanma evaluator (1m→9m dora, nukidora).
+//! Ura-dora is ignored (no information at decision time), and the winning
+//! tile is taken as a plain five: whether it would be red is unknown, so the
+//! estimate stays on the low side. Yakuhai-only correctness depends on
+//! round/seat winds being passed through.
+//!
+//! riichienv reads red fives from 136-tile ids: offset 0 of 5m/5p/5s (ids
+//! 16/52/88) is red. Every id built here keeps off offset 0 unless the tile
+//! really is red.
 
 use riichienv_core::hand_evaluator::HandEvaluator;
-use riichienv_core::types::{Conditions, Meld as RiMeld, MeldType as RiMeldType, Wind};
+use riichienv_core::hand_evaluator_3p::HandEvaluator3P;
+use riichienv_core::types::{Conditions, Meld as RiMeld, MeldType as RiMeldType, WinResult, Wind};
 
-use super::hand::{Meld34, Meld34Kind, PlayerInfo34};
+use super::hand::{five_suit, Meld34, Meld34Kind, PlayerInfo34};
 use super::tile::{Tile34, HONOR_BASE};
 use super::waits::Waits;
 
@@ -33,6 +42,23 @@ fn wind_from_tile(tile: Tile34) -> Wind {
     Wind::from(off)
 }
 
+/// 136-tile ids for `n` copies of tile-34 `idx`, the first `red` of them red.
+/// Plain copies use offsets 1..=3 for fives (never the red id) and 0..=3
+/// otherwise.
+fn ids_136(idx: u8, n: u8, red: u8) -> Vec<u8> {
+    let five = five_suit(idx).is_some();
+    let red = if five { red.min(1).min(n) } else { 0 };
+    let mut out = Vec::with_capacity(n as usize);
+    if red == 1 {
+        out.push(idx * 4);
+    }
+    let plain: &[u8] = if five { &[1, 2, 3, 0] } else { &[0, 1, 2, 3] };
+    for &off in plain.iter().take((n - red) as usize) {
+        out.push(idx * 4 + off);
+    }
+    out
+}
+
 fn meld_to_riichienv(m: &Meld34) -> RiMeld {
     let mt = match m.kind {
         Meld34Kind::Chi => RiMeldType::Chi,
@@ -41,30 +67,21 @@ fn meld_to_riichienv(m: &Meld34) -> RiMeld {
         Meld34Kind::Ankan => RiMeldType::Ankan,
         Meld34Kind::Kakan => RiMeldType::Kakan,
     };
-    let mut tiles_136: Vec<u8> = Vec::new();
-    match m.kind {
-        Meld34Kind::Chi => {
-            for (i, t) in m.tiles.iter().enumerate() {
-                tiles_136.push(t.idx() * 4 + (i as u8));
-            }
-        }
-        Meld34Kind::Pon => {
-            if let Some(t) = m.tiles.first() {
-                for k in 0..3 {
-                    tiles_136.push(t.idx() * 4 + k);
-                }
-            }
-        }
-        Meld34Kind::Daiminkan | Meld34Kind::Ankan | Meld34Kind::Kakan => {
-            if let Some(t) = m.tiles.first() {
-                for k in 0..4 {
-                    tiles_136.push(t.idx() * 4 + k);
-                }
-            }
-        }
-    }
+    let tiles_136: Vec<u8> = match m.kind {
+        // Distinct tiles; at most one is a five.
+        Meld34Kind::Chi => m.tiles.iter().flat_map(|t| ids_136(t.idx(), 1, m.aka_count)).collect(),
+        _ => m
+            .tiles
+            .first()
+            .map(|t| ids_136(t.idx(), m.tile_count(), m.aka_count))
+            .unwrap_or_default(),
+    };
     let opened = !matches!(m.kind, Meld34Kind::Ankan);
-    let called_136 = m.called_tile.map(|t| t.idx() * 4).filter(|_| opened);
+    // The claimed tile's id, taken from the meld itself so it agrees on red.
+    let called_136 = m
+        .called_tile
+        .filter(|_| opened)
+        .and_then(|c| tiles_136.iter().copied().find(|&id| id / 4 == c.idx()));
     RiMeld::new(
         mt,
         tiles_136,
@@ -74,53 +91,33 @@ fn meld_to_riichienv(m: &Meld34) -> RiMeld {
     )
 }
 
-/// Aka-dora sentinel offsets within a 136-id tile group: 5m=16, 5p=52, 5s=88,
-/// each at offset 0 of their tile-34 index. We skip these unless the player
-/// is holding a red copy.
-fn five_idx_with_aka(idx: u8) -> Option<u8> {
-    match idx {
-        4 | 13 | 22 => Some(0),
-        _ => None,
+enum Evaluator {
+    Four(HandEvaluator),
+    Three(HandEvaluator3P),
+}
+
+impl Evaluator {
+    fn calc(&self, win_tile: u8, dora: Vec<u8>, cond: Conditions) -> WinResult {
+        match self {
+            Evaluator::Four(e) => e.calc(win_tile, dora, vec![], Some(cond)),
+            Evaluator::Three(e) => e.calc(win_tile, dora, vec![], Some(cond)),
+        }
     }
 }
 
-fn build_evaluator(info: &PlayerInfo34) -> HandEvaluator {
-    // Materialise the closed hand as 136-tile ids. For 5m/5p/5s we steer
-    // around the aka-dora sentinel at offset 0 unless the player actually
-    // holds red copies — riichienv counts those sentinels as aka dora and
-    // would otherwise inject phantom han.
+fn build_evaluator(info: &PlayerInfo34) -> Evaluator {
     let mut tiles_136: Vec<u8> = Vec::new();
-    let aka_left = info.aka_count.min(3); // cap at 3 distinct red fives
-    let mut aka_remaining = aka_left;
-    for (idx_us, count) in info.hand.iter().enumerate() {
-        let idx = idx_us as u8;
-        let aka_offset = five_idx_with_aka(idx);
-        let want_aka = aka_offset.is_some() && aka_remaining > 0 && *count > 0;
-        let mut emitted = 0u8;
-        if want_aka {
-            tiles_136.push(idx * 4 + aka_offset.unwrap());
-            aka_remaining -= 1;
-            emitted += 1;
-        }
-        // Fill the rest with non-aka offsets (1, 2, 3 for fives; 0..count for everything else).
-        let start = if aka_offset.is_some() { 1 } else { 0 };
-        let mut off = start;
-        while emitted < *count {
-            // Skip the aka offset we already used (if any).
-            if Some(off) == aka_offset {
-                off += 1;
-                continue;
-            }
-            if off > 3 {
-                break;
-            }
-            tiles_136.push(idx * 4 + off);
-            off += 1;
-            emitted += 1;
-        }
+    for (idx, &count) in info.hand.iter().enumerate() {
+        let idx = idx as u8;
+        let red = five_suit(idx).map(|s| info.hand_aka[s]).unwrap_or(0);
+        tiles_136.extend(ids_136(idx, count, red));
     }
     let melds: Vec<RiMeld> = info.melds.iter().map(meld_to_riichienv).collect();
-    HandEvaluator::new(tiles_136, melds)
+    if info.num_players == 3 {
+        Evaluator::Three(HandEvaluator3P::new(tiles_136, melds))
+    } else {
+        Evaluator::Four(HandEvaluator::new(tiles_136, melds))
+    }
 }
 
 /// Compute the point expectation across the wait set.
@@ -137,6 +134,13 @@ pub fn expectation(info: &PlayerInfo34, waits: &Waits, allow_riichi: bool) -> Sc
         .any(|m| !matches!(m.kind, Meld34Kind::Ankan));
     let round_wind = wind_from_tile(info.bakaze);
     let player_wind = wind_from_tile(info.jikaze);
+    let sanma = info.num_players == 3;
+    let base = Conditions {
+        kita_count: if sanma { info.kita_count } else { 0 },
+        is_sanma: sanma,
+        num_players: if sanma { 3 } else { 4 },
+        ..Conditions::default()
+    };
 
     let mut sum_dama = 0.0f64;
     let mut sum_riichi = 0.0f64;
@@ -148,20 +152,16 @@ pub fn expectation(info: &PlayerInfo34, waits: &Waits, allow_riichi: bool) -> Sc
         if left == 0 {
             continue;
         }
-        let win_tile_136 = tile * 4;
+        // A plain copy of the winning tile (see the module note on red).
+        let win_tile_136 = ids_136(tile, 1, 0)[0];
 
-        let mut cond_dama = Conditions {
+        let cond_dama = Conditions {
             round_wind,
             player_wind,
-            ..Conditions::default()
+            tsumo: false,
+            ..base.clone()
         };
-        cond_dama.tsumo = false;
-        let res_dama = evaluator.calc(
-            win_tile_136,
-            dora_indicators_136.clone(),
-            vec![],
-            Some(cond_dama),
-        );
+        let res_dama = evaluator.calc(win_tile_136, dora_indicators_136.clone(), cond_dama);
 
         let dama_pt = if res_dama.is_win {
             res_dama.ron_agari as f64
@@ -176,14 +176,9 @@ pub fn expectation(info: &PlayerInfo34, waits: &Waits, allow_riichi: bool) -> Sc
                 player_wind,
                 tsumo: false,
                 riichi: true,
-                ..Conditions::default()
+                ..base.clone()
             };
-            let res_riichi = evaluator.calc(
-                win_tile_136,
-                dora_indicators_136.clone(),
-                vec![],
-                Some(cond_riichi),
-            );
+            let res_riichi = evaluator.calc(win_tile_136, dora_indicators_136.clone(), cond_riichi);
             if res_riichi.is_win {
                 riichi_pt = res_riichi.ron_agari as f64;
                 for y in &res_riichi.yaku {
@@ -255,5 +250,74 @@ mod tests {
         let est = expectation(&info, &waits, true);
         assert_eq!(est.dama_point, 0.0);
         assert_eq!(est.riichi_point, 0.0);
+    }
+
+    fn waits_on(tile: &str) -> Waits {
+        let mut w = Waits::new();
+        w.insert(Tile34::from_mjai(tile).unwrap().idx(), 4);
+        w
+    }
+
+    // 234m 234p 67p 234s 99s: closed ryanmen on 5p/8p.
+    const RYANMEN_58P: [&str; 13] = ["2m", "3m", "4m", "2p", "3p", "4p", "6p", "7p", "2s", "3s", "4s", "9s", "9s"];
+
+    #[test]
+    fn winning_on_a_five_is_not_a_red_five() {
+        let info = PlayerInfo34Builder::new().add_many(&RYANMEN_58P).build();
+        let on5 = expectation(&info, &waits_on("5p"), true);
+        let on8 = expectation(&info, &waits_on("8p"), true);
+        assert!(on5.riichi_point > 0.0);
+        assert_eq!(on5.riichi_point, on8.riichi_point, "5p wait must not gain an aka han");
+    }
+
+    #[test]
+    fn red_five_in_hand_counts_once() {
+        let mut tiles = RYANMEN_58P;
+        tiles[0] = "5mr"; // 5m 3m 4m → still a run
+        let plain = PlayerInfo34Builder::new().add_many(&["5m", "3m", "4m", "2p", "3p", "4p", "6p", "7p", "2s", "3s", "4s", "9s", "9s"]).build();
+        let red = PlayerInfo34Builder::new().add_many(&tiles).build();
+        let p = expectation(&plain, &waits_on("8p"), true).riichi_point;
+        let r = expectation(&red, &waits_on("8p"), true).riichi_point;
+        assert!(r > p, "red {r} vs plain {p}");
+    }
+
+    fn pon_5p(aka: u8) -> Meld34 {
+        let t = Tile34::from_mjai("5p").unwrap();
+        Meld34 { kind: Meld34Kind::Pon, tiles: vec![t], called_tile: Some(t), from_who: Some(2), aka_count: aka }
+    }
+
+    #[test]
+    fn plain_five_pon_carries_no_red() {
+        // Haku pair + pon of 5p; tanki on haku would be yakuless, so wait on a
+        // haku shanpon: 11s + PP → yakuhai when it lands on P.
+        let hand = ["2m", "3m", "4m", "6s", "7s", "8s", "1s", "1s", "P", "P"];
+        let plain = PlayerInfo34Builder::new().add_many(&hand).meld(pon_5p(0)).build();
+        let red = PlayerInfo34Builder::new().add_many(&hand).meld(pon_5p(1)).build();
+        let p = expectation(&plain, &waits_on("P"), false).dama_point;
+        let r = expectation(&red, &waits_on("P"), false).dama_point;
+        assert!(p > 0.0);
+        assert!(r > p, "a red five in the pon adds a han: red {r} vs plain {p}");
+    }
+
+    // 3p-legal closed hand: 99m 123p 456p 789p 23s, waiting 1s/4s.
+    const SANMA: [&str; 13] = ["9m", "9m", "1p", "2p", "3p", "4p", "5p", "6p", "7p", "8p", "9p", "2s", "3s"];
+
+    fn sanma(dora: &str, kita: u8) -> f64 {
+        let mut info = PlayerInfo34Builder::new().add_many(&SANMA).build();
+        info.num_players = 3;
+        info.kita_count = kita;
+        info.dora_indicators = vec![Tile34::from_mjai(dora).unwrap()];
+        expectation(&info, &waits_on("4s"), true).riichi_point
+    }
+
+    #[test]
+    fn sanma_1m_indicator_points_at_9m() {
+        // Indicator 1m → dora 9m (we hold two); indicator E → S (none held).
+        assert!(sanma("1m", 0) > sanma("E", 0), "{} vs {}", sanma("1m", 0), sanma("E", 0));
+    }
+
+    #[test]
+    fn sanma_kita_counts_as_dora() {
+        assert!(sanma("E", 2) > sanma("E", 0), "{} vs {}", sanma("E", 2), sanma("E", 0));
     }
 }

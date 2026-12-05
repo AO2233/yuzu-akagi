@@ -12,7 +12,7 @@
 
 use anyhow::{anyhow, Result};
 
-use super::hand::{Counts34, Meld34, Meld34Kind, OpponentInfo, PlayerInfo34};
+use super::hand::{five_suit, Counts34, Meld34, Meld34Kind, OpponentInfo, PlayerInfo34};
 use super::tile::{Tile34, HONOR_E, TILE_COUNT};
 use crate::game_state::snapshot::{
     DiscardEntry, GameStateSnapshot, MeldKind as SnapMeldKind, MeldSnapshot, PlayerSnapshot,
@@ -26,14 +26,6 @@ fn count_aka_in_strings(tiles: &[String]) -> u8 {
     tiles.iter().filter(|t| t.ends_with('r')).count() as u8
 }
 
-fn count_aka_in_tile(tile: &str) -> u8 {
-    if tile.ends_with('r') {
-        1
-    } else {
-        0
-    }
-}
-
 /// Build a Meld34 from the snapshot view of a meld.
 fn meld_from_snapshot(m: &MeldSnapshot) -> Result<Meld34> {
     let kind = match m.kind {
@@ -43,8 +35,9 @@ fn meld_from_snapshot(m: &MeldSnapshot) -> Result<Meld34> {
         SnapMeldKind::Ankan => Meld34Kind::Ankan,
         SnapMeldKind::Kakan => Meld34Kind::Kakan,
     };
-    let aka_in_meld = count_aka_in_strings(&m.tiles)
-        + m.called_tile.as_deref().map(count_aka_in_tile).unwrap_or(0);
+    // `tiles` is the whole meld, the claimed tile included: counting
+    // `called_tile` as well would count a claimed red five twice.
+    let aka_in_meld = count_aka_in_strings(&m.tiles);
     let tiles: Vec<Tile34> = m
         .tiles
         .iter()
@@ -76,16 +69,18 @@ fn meld_from_snapshot(m: &MeldSnapshot) -> Result<Meld34> {
     })
 }
 
-/// Convert a player's tehai (mjai strings) to a 34-counts vector and the aka
-/// red-five count.
-fn hand_from_tehai(tehai: &[String]) -> Result<(Counts34, u8)> {
+/// Convert a player's tehai (mjai strings) to a 34-counts vector and the
+/// red fives in it, per suit (m, p, s).
+fn hand_from_tehai(tehai: &[String]) -> Result<(Counts34, [u8; 3])> {
     let mut counts = [0u8; TILE_COUNT];
-    let mut aka = 0u8;
+    let mut aka = [0u8; 3];
     for s in tehai {
         let t = parse_tile(s)?;
         counts[t.idx() as usize] += 1;
         if s.ends_with('r') {
-            aka += 1;
+            if let Some(suit) = five_suit(t.idx()) {
+                aka[suit] += 1;
+            }
         }
     }
     Ok((counts, aka))
@@ -164,7 +159,9 @@ pub fn to_player_info(snap: &GameStateSnapshot, seat: u8) -> Result<PlayerInfo34
         seat,
         hand,
         melds,
-        aka_count: aka + melds_aka_total,
+        aka_count: aka.iter().sum::<u8>() + melds_aka_total,
+        hand_aka: aka,
+        kita_count: me.kita_tiles.len() as u8,
         dora_indicators,
         bakaze,
         jikaze,
