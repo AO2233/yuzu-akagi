@@ -820,8 +820,8 @@
       "change_hint": "Change since the end of the previous hand (Hand) or the first decision of the game (Game). Includes what other players did, not just our moves.",
       "loss": "Our losses",
       "loss_hint": "Summed over our moves: the AI's best option minus the move we played, in the same unit. Only this part is on us.",
-      "value_hint": "Expected final rank of this option minus the AI's best option (+ = finishes worse on average). The order is the AI's.",
-      "value": "Δ rank"
+      "value_hint": "Expected final rank of the position: {{base}}. Each option shows how choosing it changes that (− = finishes better, + = worse). The order is the AI's.",
+      "value": "Rank effect"
     }
   }
 }

@@ -148,13 +148,21 @@ export function CandidateTable({ className }: { className?: string }) {
     () => handCtx(events, us, n === 3 ? 3 : 4, d ? [d.response] : []),
     [events, us, n, d],
   )
-  // Each option's expected final rank, as a change from the AI's best option
-  // (+ = a worse finish on average).
-  const rankGap = useMemo(() => {
+  // Each option's effect on the expected final rank: its expected rank minus the
+  // position's, i.e. the AI-weighted mean over the options (− = a better finish).
+  const { rankGap, base } = useMemo(() => {
     const ranks = rows.map((r) => (r.v != null || r.rank ? (ratesOf(ctx, r)?.rank ?? null) : null))
-    const known = ranks.filter((x): x is number => x != null)
-    const best = known.length ? Math.min(...known) : null
-    return ranks.map((x) => (x != null && best != null ? x - best : null))
+    let mass = 0
+    let sum = 0
+    ranks.forEach((x, i) => {
+      const p = rows[i].prob
+      if (x != null && p != null && p > 0) {
+        mass += p
+        sum += p * x
+      }
+    })
+    const base = mass > 0 ? sum / mass : null
+    return { rankGap: ranks.map((x) => (x != null && base != null ? x - base : null)), base }
   }, [rows, ctx])
   const hasValues = rankGap.some((x) => x != null)
   const atk = a?.best_attack_discard ? plain(a.best_attack_discard) : null
@@ -173,7 +181,7 @@ export function CandidateTable({ className }: { className?: string }) {
                 <th className={th}>{t('battle.col.opt')}</th>
                 <th className={cn(th, 'w-28')}>{t('battle.col.ai')}</th>
                 {hasValues && (
-                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint')}>
+                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint', { base: base?.toFixed(2) ?? '—' })}>
                     {t('battle.rating.value')}
                   </th>
                 )}
@@ -222,8 +230,19 @@ export function CandidateTable({ className }: { className?: string }) {
                       )}
                     </td>
                     {hasValues && (
-                      <td className={cn(td, 'text-right', rankGap[i] != null && rankGap[i]! >= 0.02 && 'text-warn')}>
-                        {rankGap[i] == null ? '—' : rankGap[i]! < 0.005 ? '0' : `+${rankGap[i]!.toFixed(2)}`}
+                      <td
+                        className={cn(
+                          td,
+                          'text-right',
+                          rankGap[i] != null && rankGap[i]! >= 0.02 && 'text-warn',
+                          rankGap[i] != null && rankGap[i]! <= -0.005 && 'text-good',
+                        )}
+                      >
+                        {rankGap[i] == null
+                          ? '—'
+                          : Math.abs(rankGap[i]!) < 0.005
+                            ? '0'
+                            : `${rankGap[i]! > 0 ? '+' : '−'}${Math.abs(rankGap[i]!).toFixed(2)}`}
                       </td>
                     )}
                     <td className={cn(td, 'text-right')}>
