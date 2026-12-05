@@ -42,7 +42,7 @@ export default function App() {
           'h-screen flex flex-col min-w-0 overflow-hidden bg-background text-foreground transition-[margin-left] ease-in-out duration-300',
           // Margin tracks the *pinned* width only — hover-open expands the
           // sidebar over main content (z-20) without shifting layout, so
-          // width-sensitive widgets like the GameDashboard's react-grid-layout
+          // width-sensitive pages like the Game cockpit
           // don't re-flow every time the cursor brushes the sidebar.
           settings.disabled
             ? 'lg:ml-0'

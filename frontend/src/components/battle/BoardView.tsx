@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { useTranslation } from 'react-i18next'
-import { TileFrame } from '@/components/TileFrame'
+
 import { Mahgen } from '@/components/Mahgen'
 import { useGameStore } from '@/stores/gameStore'
 import { fmtScore, bakazeFor, kyokuLabel, relativeKind, type RelativeKind } from '@/lib/format'
-import type { Breakpoint } from '@/tiles/defaults'
-import './BoardTile.css'
+
+import './Board.css'
 
 // Screen edge each seat is drawn on, and the rotation applied to its tile
 // layer (paint-only — see BoardTile.css for why sizing survives rotation).
@@ -44,7 +44,7 @@ function useSquareSize(ref: RefObject<HTMLElement | null>): number {
   return size
 }
 
-export function BoardTile({ bp }: { bp: Breakpoint }) {
+export function BoardView() {
   const { t } = useTranslation()
   const game = useGameStore((s) => s.game)
   const view = useGameStore((s) => s.view)
@@ -59,7 +59,6 @@ export function BoardTile({ bp }: { bp: Breakpoint }) {
   const boardScale = Math.min(2.4, Math.max(0.8, size / 460))
 
   return (
-    <TileFrame id="board" title={t('tile.board')} bp={bp} contentClassName="p-0">
       <div ref={rootRef} className="board-root">
         {game && view && size > 0 ? (
           <div
@@ -145,6 +144,5 @@ export function BoardTile({ bp }: { bp: Breakpoint }) {
           <span className="board-empty">{t('tile.board_empty')}</span>
         )}
       </div>
-    </TileFrame>
   )
 }

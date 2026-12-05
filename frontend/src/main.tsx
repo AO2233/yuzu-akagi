@@ -58,7 +58,26 @@ const router = createHashRouter([
 // and a hash route would only invite the sidebar/statusbar layout to tag along.
 const root = createRoot(document.getElementById('root')!)
 
-if (isOverlayWindow()) {
+// `npm run dev` + `?mock=battle` (or `battle-late`): a fake mid-hand position
+// for designing the Game page without a client; `?mock=overlay` shows the
+// overlay card filling the viewport (size the browser like the overlay
+// window). Stripped from production builds.
+let mock: string | null = null
+if (import.meta.env.DEV) {
+  mock = new URLSearchParams(location.search).get('mock')
+  const mode = mock
+  if (mode === 'overlay') {
+    void import('./dev/mockBattle').then((m) => {
+      root.render(<Overlay preview={m.overlayPreview()} />)
+    })
+  } else if (mode) {
+    void import('./dev/mockBattle').then((m) => m.installMock(mode))
+  }
+}
+
+if (mock === 'overlay') {
+  // rendered by the dev mock above
+} else if (isOverlayWindow()) {
   // Lets index.css punch the page background out to transparent, so only the
   // overlay's own card is drawn over the game.
   document.documentElement.classList.add('overlay-window')

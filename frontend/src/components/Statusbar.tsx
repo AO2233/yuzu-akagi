@@ -1,16 +1,9 @@
 import { useTranslation } from 'react-i18next'
 import { useConfigStore } from '@/stores/configStore'
 import { useApiStatusStore } from '@/stores/apiStatusStore'
-import { useCaptureStore } from '@/stores/captureStore'
 import { useBotStore } from '@/stores/botStore'
-import {
-  BOT_LABEL,
-  botTone,
-  CAPTURE_LABEL,
-  captureTone,
-  TONE_DOT,
-  type IndicatorTone,
-} from '@/lib/statusIndicators'
+import { BOT_LABEL, botTone, TONE_DOT, type IndicatorTone } from '@/lib/statusIndicators'
+import { CaptureControl, NotificationsBell } from '@/components/StatusPopovers'
 import { isNativeBot } from '@/lib/nativeBots'
 import { effectiveModel, modelFor, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
 
@@ -36,19 +29,7 @@ export function Statusbar() {
   const config = useConfigStore((s) => s.config)
   const degraded = useApiStatusStore((s) => s.degraded)
   const apiError = useApiStatusStore((s) => s.error)
-  const capture = useCaptureStore((s) => s.status)
   const bot = useBotStore((s) => s.status)
-
-  // Capture LED — "is Akagi reading the game?" (proxy / capture transport).
-  // Tooltip surfaces the capture descriptor, or the error message on failure,
-  // so the user can see *why* it's down.
-  const capTone = captureTone(capture.state)
-  const captureTitle =
-    capture.state === 'error'
-      ? capture.error
-      : capture.state === 'running' || capture.state === 'starting'
-        ? capture.descriptor
-        : undefined
 
   // Bot LED — "is the recommendation engine up?". Independent of capture: the
   // bot can error (broken env, failed spawn) while capture keeps running.
@@ -98,11 +79,7 @@ export function Statusbar() {
 
   return (
     <footer className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground bg-muted/30">
-      <IndicatorDot
-        tone={capTone}
-        label={t(CAPTURE_LABEL[capTone])}
-        title={captureTitle}
-      />
+      <CaptureControl />
       <span className="flex items-center gap-3">
         {model && <IndicatorDot tone={model.tone} label={model.label} title={model.title} />}
         <IndicatorDot
@@ -110,6 +87,7 @@ export function Statusbar() {
           label={t(BOT_LABEL[bot.state])}
           title={botTitle}
         />
+        <NotificationsBell />
       </span>
     </footer>
   )

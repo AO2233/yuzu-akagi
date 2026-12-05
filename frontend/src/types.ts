@@ -39,6 +39,10 @@ export type ShowItem = {
   color?: string
   /** Small subtitle under `label`. */
   note?: string
+  /** mjai action the row stands for (`dahai`, `reach`, `pon`, `none`, …). */
+  type?: string
+  /** Raw policy probability, 0..1 (`value` is its rounded rendering). */
+  prob?: number
 }
 
 export type ShowMeta = {
@@ -542,6 +546,8 @@ export type PlayerSnapshot = {
   riichi_declaration_index: number | null
   /** 3p only: north tiles set aside via kita / nukidora. Empty in 4p. */
   kita_tiles: string[]
+  /** The just-drawn tile, populated for the active player only. */
+  drawn_tile?: string | null
 }
 
 export type GameStateSnapshot = {

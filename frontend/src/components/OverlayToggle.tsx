@@ -44,16 +44,14 @@ export function OverlayToggle() {
   return (
     <Button
       variant={overlay.enabled ? 'secondary' : 'ghost'}
-      size="sm"
+      size="icon-sm"
       onClick={toggle}
       disabled={busy}
-      className="text-xs"
       title={action}
       aria-label={action}
       aria-pressed={overlay.enabled}
     >
       <PictureInPicture2 className="size-4" />
-      {t('game.overlay')}
     </Button>
   )
 }

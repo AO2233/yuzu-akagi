@@ -5,9 +5,13 @@
 // that survives the WebKitGTK + circular-containing-block constraints.
 
 export type MahgenKind =
-  | 'river' | 'hand' | 'melds' | 'dora' | 'rec' | 'bot-action' | 'bot-show'
-  | 'overlay-show'
-  | 'board-hand' | 'board-river' | 'board-meld' | 'hand-risk'
+  | 'dora' | 'overlay-show'
+  | 'board-hand' | 'board-river' | 'board-meld'
+  | TileSize
+
+/** Fixed tile heights for single tiles / short groups on the Game page and
+ *  overlay. Scaled with the UI scale (root font size), never by container. */
+export type TileSize = 'tile-xs' | 'tile-sm' | 'tile-md' | 'tile-lg' | 'tile-xl'
 
 type SizeCtx =
   | { mode: 'river'; maxScale?: number; minScale?: number }
@@ -22,27 +26,11 @@ type SizeCtx =
   | { mode: 'fill-height'; pad: number; min: number; max: number }
 
 const SIZE_CTX: Record<MahgenKind, SizeCtx> = {
-  river: { mode: 'river', maxScale: 0.65, minScale: 0.18 },
-  hand:  { mode: 'fit',   min: 44, max: 100 },
-  melds: { mode: 'linear', base: 34, ref: 230, min: 22, max: 56 },
   dora:  { mode: 'fixed',  base: 30 },
-  rec:   { mode: 'linear', base: 38, ref: 340, min: 28, max: 56 },
-  // bot-action: container ref is the BotActionTile's outer row, so cw is the
-  // full tile width — pick base/ref so a typical lg tile (~580px) produces a
-  // tile roughly matching the left-side glyph's drawn height.
-  'bot-action': { mode: 'linear', base: 35, ref: 290, min: 28, max: 110 },
-  // bot-show: per-row tile group inside the BotShowTile list. Smaller than
-  // bot-action so the label/value columns stay readable; cap higher than
-  // 'rec' for chi/pon melds.
-  'bot-show': { mode: 'linear', base: 30, ref: 260, min: 22, max: 64 },
-  // overlay-show: the same rows in the always-on-top overlay window. The
-  // container here is the row itself (not the list), and the rows split the
-  // window's height between them — so the tile grows with the window and the
-  // list always reaches the bottom edge. `max` is generous on purpose: someone
-  // who drags the overlay large wants big, legible tiles.
-  // `min` is low enough that 5 rows in a window shrunk to `MIN_HEIGHT` still fit
-  // rather than getting cropped by the row's overflow.
-  'overlay-show': { mode: 'fill-height', pad: 8, min: 20, max: 120 },
+  // overlay-show: the overlay's lead tile. Its container is a flex box whose
+  // height comes from the window, so the tile grows when the user drags the
+  // overlay taller instead of leaving a dead band under it.
+  'overlay-show': { mode: 'fill-height', pad: 4, min: 20, max: 140 },
   // board-*: compact tiles for the 2D table tile (BoardTile). Each seat's
   // mahgen container is a fraction of the square board, so these scale down
   // when the tile is small. `board-hand` uses linear so each tile keeps a
@@ -57,21 +45,20 @@ const SIZE_CTX: Record<MahgenKind, SizeCtx> = {
   'board-hand':  { mode: 'linear', base: 28, ref: 250, min: 16, max: 80 },
   'board-river': { mode: 'river',  maxScale: 1.0, minScale: 0.14 },
   'board-meld':  { mode: 'linear', base: 34, ref: 240, min: 16, max: 80 },
-  // hand-risk: individual hand tiles in the RiskChartTile, each rendered as its
-  // own <mah-gen> so a per-tile risk glow + badge can sit around it. Container
-  // ref is the shared content row, so all tiles get the same height and the
-  // strip wraps when the panel is narrow. Tuned for a ~13–14 tile hand; refine
-  // visually in the webview.
-  'hand-risk':   { mode: 'linear', base: 36, ref: 230, min: 26, max: 64 },
+  'tile-xs': { mode: 'fixed', base: 22 },
+  'tile-sm': { mode: 'fixed', base: 30 },
+  'tile-md': { mode: 'fixed', base: 42 },
+  'tile-lg': { mode: 'fixed', base: 60 },
+  'tile-xl': { mode: 'fixed', base: 84 },
 }
 
 const RIVER_FULL_ROW_W = 420
 
 // User "tile size" preference (Settings → Appearance), a multiplier on the
-// computed size of the dashboard tiles' glyphs. The 2D board (`board-*`) lays
-// its tiles out as fractions of the square and the overlay sizes off the
-// window height, so neither takes it: they already follow the size the user
-// drags them to.
+// computed size of the Game page's tiles. The 2D board (`board-*`) lays its
+// tiles out as fractions of the square and the overlay sizes off the window
+// height, so neither takes it: they already follow the size the user drags
+// them to.
 let tileScale = 1
 const UNSCALED: ReadonlySet<MahgenKind> = new Set<MahgenKind>([
   'board-hand', 'board-river', 'board-meld', 'overlay-show',
@@ -171,7 +158,7 @@ export function applyMahgenSize(el: MahgenEl): void {
     }
   } else if (cfg.mode === 'fixed') {
     h = cfg.base
-    w = aspectKnown ? (h * nw) / nh : cfg.base
+    w = aspectKnown ? (h * nw) / nh : h * 0.75
   } else if (cfg.mode === 'fill-height') {
     // The row's height is set by the flex layout, not by this tile, so growing
     // the tile can't feed back into the measurement.

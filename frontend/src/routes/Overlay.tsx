@@ -1,20 +1,23 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { X } from 'lucide-react'
-import { BotShowList } from '@/components/BotShowList'
-import { pickShow, visibleItems } from '@/lib/botShow'
+import { Bot, X } from 'lucide-react'
+import { ActionMark } from '@/components/battle/ActionMark'
+import { AI_BLUE, CandidateBars } from '@/components/battle/DecisionCard'
+import { Mahgen } from '@/components/Mahgen'
+import { ACTION_STYLE, hexAlpha } from '@/lib/battle/actions'
+import { decisionFrom, type Decision } from '@/lib/battle/useBattle'
+import { mjaiToMahgen } from '@/lib/tileIdx'
 import { invoke, listen } from '@/lib/tauri'
-import type { AppConfig, BotResponse, OverlayConfig, ShowMeta } from '@/types'
+import type { AnalysisResult, AppConfig, BotResponse, OverlayConfig } from '@/types'
 
-// The always-on-top overlay window's entire UI. Mounted by main.tsx instead of
-// the router when the window label is `overlay` — no sidebar, no statusbar, no
-// route tree, and deliberately no `useTauriBridge`: this window wants one event
-// (`bot-response`), not the whole app's state.
+// The always-on-top overlay window's entire UI: the Game page's decision card,
+// pared down. Mounted by main.tsx instead of the router when the window label
+// is `overlay` — no sidebar, no route tree, and deliberately no
+// `useTauriBridge`: this window wants two events, not the whole app's state.
 //
-// The window itself is transparent; the rounded card below is the only thing
-// that gets drawn. Everything inside the card is `pointer-events: none` so that
-// a mousedown anywhere lands on the drag region and moves the window — except
-// the close button, which opts back in.
+// The window is transparent; the rounded card is the only thing drawn.
+// Everything inside it is `pointer-events: none` so a mousedown anywhere lands
+// on the drag region and moves the window — except the close button.
 
 // Only used if `get_config` fails — a blank overlay would be worse than a
 // default-looking one. Mirrors `OverlayConfig::default()`.
@@ -25,10 +28,16 @@ const FALLBACK: OverlayConfig = {
   always_on_top: true,
 }
 
-export function Overlay() {
+let seq = 0
+
+/** `preview` seeds the card (dev mock only); live events replace it. */
+export function Overlay({ preview }: { preview?: { decision: Decision | null; analysis: AnalysisResult | null } } = {}) {
   const { t } = useTranslation()
-  const [show, setShow] = useState<ShowMeta | null>(null)
+  const [decision, setDecision] = useState<Decision | null>(preview?.decision ?? null)
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(preview?.analysis ?? null)
   const [cfg, setCfg] = useState<OverlayConfig>(FALLBACK)
+  // The lead tile sizes off this row's height (`overlay-show` kind).
+  const leadRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
     const unlistens: Array<() => void> = []
@@ -40,17 +49,15 @@ export function Overlay() {
       .then((c) => {
         if (!cancelled) setCfg(c.overlay)
       })
-      .catch(() => {
-        /* keep the fallback — a blank overlay would be worse than a default one */
-      })
+      .catch(() => {})
 
     listen<BotResponse>('bot-response', (r) => {
-      const s = pickShow(r.meta)
-      // Responses without a `show` block (e.g. a bare `none`) must not wipe
+      const d = decisionFrom({ ...r, _seq: ++seq })
+      // Responses that aren't a decision (e.g. a bare `none`) must not wipe
       // the last real suggestion off the screen.
-      if (s) setShow(s)
+      if (d) setDecision(d)
     }).then((u) => unlistens.push(u))
-
+    listen<AnalysisResult>('analysis-result', (a) => setAnalysis(a)).then((u) => unlistens.push(u))
     listen<OverlayConfig>('overlay-config', (c) => setCfg(c)).then((u) => unlistens.push(u))
 
     return () => {
@@ -59,53 +66,60 @@ export function Overlay() {
     }
   }, [])
 
-  const items = visibleItems(show, cfg.top_n)
-
   // Closing the overlay persists `enabled = false`, so it stays closed across
-  // restarts. Settings is the way back.
+  // restarts. Settings (or the Game page toggle) is the way back.
   const close = () => {
     void invoke('set_overlay_enabled', { enabled: false }).catch(() => {})
   }
 
+  const st = decision ? ACTION_STYLE[decision.kind] : null
+  const tint = st?.wash ? st.color : AI_BLUE
+  const lead = decision?.candidates[0]
+  const rest = decision ? decision.candidates.slice(1, Math.max(1, cfg.top_n)) : []
+
   return (
-    <div
-      data-tauri-drag-region
-      className="h-screen w-screen overflow-hidden p-1 select-none cursor-grab active:cursor-grabbing"
-    >
+    <div data-tauri-drag-region className="h-screen w-screen cursor-grab select-none overflow-hidden p-1 active:cursor-grabbing">
       <div
         data-tauri-drag-region
-        className="flex h-full w-full flex-col overflow-hidden rounded-lg border border-border bg-background shadow-lg [&_*]:pointer-events-none"
-        style={{ opacity: cfg.opacity }}
+        className="relative flex h-full w-full flex-col gap-2 overflow-hidden rounded-xl border bg-background p-2.5 shadow-lg [&_*]:pointer-events-none"
+        style={{
+          opacity: cfg.opacity,
+          borderColor: hexAlpha(tint, 0.4),
+          backgroundImage: `linear-gradient(180deg, ${hexAlpha(tint, 0.18)} 0%, transparent 70%)`,
+        }}
       >
-        <header
-          data-tauri-drag-region
-          className="flex shrink-0 items-center gap-1 px-2 pt-1.5 pb-1"
+        <button
+          type="button"
+          onClick={close}
+          aria-label={t('overlay.close')}
+          title={t('overlay.close')}
+          className="absolute right-1.5 top-1.5 z-10 cursor-pointer text-muted-foreground hover:text-foreground"
+          style={{ pointerEvents: 'auto' }}
         >
-          <span className="flex-1 truncate text-[11px] font-medium text-muted-foreground">
-            {show?.title ?? t('tile.bot_show_default_title')}
-          </span>
-          <button
-            type="button"
-            onClick={close}
-            aria-label={t('overlay.close')}
-            title={t('overlay.close')}
-            className="shrink-0 cursor-pointer text-muted-foreground hover:text-foreground"
-            style={{ pointerEvents: 'auto' }}
-          >
-            <X className="size-3.5" />
-          </button>
-        </header>
+          <X className="size-3.5" />
+        </button>
 
-        {/* min-h-0 is what gives this a definite height to hand down: without it
-            a flex child refuses to shrink below its content, the rows never get
-            a height to split, and the list collapses to hugging its content. */}
-        <div className="min-h-0 flex-1 overflow-hidden px-1.5 pb-1.5">
-          {items.length === 0 ? (
-            <span className="px-1 text-xs text-muted-foreground">{t('overlay.empty')}</span>
-          ) : (
-            <BotShowList items={items} variant="overlay" />
-          )}
-        </div>
+        {!decision ? (
+          <div data-tauri-drag-region className="flex flex-1 items-center justify-center">
+            <Bot className="size-8 text-muted-foreground/30" aria-label={t('overlay.empty')} />
+          </div>
+        ) : (
+          <>
+            <div ref={leadRef} data-tauri-drag-region className="flex min-h-0 flex-1 items-center gap-3">
+              {decision.kind !== 'dahai' && <ActionMark kind={decision.kind} size="lg" />}
+              {decision.tiles.length > 0 && (
+                <Mahgen seq={mjaiToMahgen(decision.tiles)} kind="overlay-show" containerRef={leadRef} />
+              )}
+              {lead?.prob != null && (
+                <span className="ml-auto pr-3 font-mono text-3xl font-semibold tabular-nums">
+                  {Math.round(lead.prob * 100)}
+                  <span className="text-base text-muted-foreground">%</span>
+                </span>
+              )}
+            </div>
+            {rest.length > 0 && <CandidateBars candidates={rest} analysis={analysis} limit={rest.length} highlightFirst={false} />}
+          </>
+        )}
       </div>
     </div>
   )

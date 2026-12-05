@@ -13,8 +13,10 @@ type NotifyStore = {
   clearToasts: () => void
 }
 
-const MAX_EVENTS = 100
-const MAX_RESPONSES = 80
+// A full hand is ~150 events; the Game page rebuilds the current hand's
+// decision track from these, so keep about two hands' worth.
+const MAX_EVENTS = 400
+const MAX_RESPONSES = 200
 const MAX_TOASTS = 50
 
 let seq = 0

@@ -67,8 +67,8 @@ export function Sidebar() {
 
   // `open` includes the transient hover-open state. Only `isOpen` (pinned)
   // affects main content margin in App.tsx — hover-open expands the sidebar
-  // visually as an overlay above main, so width-sensitive widgets like
-  // react-grid-layout don't thrash on every cursor pass.
+  // visually as an overlay above main, so width-sensitive pages
+  // don't re-flow on every cursor pass.
   //
   // As a drawer it is always fully expanded: a 5.625rem rail of bare icons is
   // a pointless middle state for something that's already an overlay.
