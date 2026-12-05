@@ -615,6 +615,48 @@ impl Drop for Session {
     }
 }
 
+/// Epsilon as an observer of a game another bot plays: it sees the same
+/// events and rates our decisions (values and, with the rank head, final-rank
+/// chances) without choosing anything, so the Game page's rating works
+/// whichever bot is at the table. Its sidecar session is separate from any
+/// playing session.
+pub struct Shadow {
+    session: Session,
+    num_players: u8,
+}
+
+impl Shadow {
+    /// `None` when Epsilon is not installed for `num_players`.
+    pub fn new(num_players: u8, seat: u8, east_only: bool) -> Option<Self> {
+        if !installed(num_players) {
+            return None;
+        }
+        let mut session = Session::new(num_players, seat);
+        session.set_east_only(east_only);
+        Some(Self {
+            session,
+            num_players,
+        })
+    }
+
+    /// One event of the game, as the bridge reported it.
+    pub fn note(&mut self, ev: MjaiEvent) {
+        let mut ev = ev;
+        if self.num_players == 3 {
+            crate::mjai_compat::sanitize_3p(&mut ev);
+        }
+        self.session.note(&ev);
+    }
+
+    /// Epsilon's rating of our current decision, in the `meta.values` shape
+    /// ([`values_json`]); `None` when it has none (not ready, no decision on
+    /// its side, or the session failed).
+    pub fn values(&mut self) -> Option<Value> {
+        let ranked = self.session.decide()?;
+        values_json(&ranked)
+    }
+}
+
 /// Every candidate with its value, for the HUD: `{"greedy": i, "cands":
 /// [{type, pai?, consumed?, tsumo?, v}]}` in the sidecar's order. Values are
 /// in the policy's utility (expected end-of-hand rank points: 2/3, 1/3, 0,

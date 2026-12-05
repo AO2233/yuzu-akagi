@@ -76,6 +76,11 @@ pub struct BotManager {
     /// Used to construct the built-in native bot for the right mode.
     game_num_players: u8,
     runner: Option<Box<dyn BotRunner>>,
+    /// Epsilon rating the game beside a bot that doesn't rate its own moves
+    /// (any bot but the native one on Epsilon): fed every event, asked at
+    /// each decision in parallel with the runner, its values merged into the
+    /// response's `meta.values`. `None` when Epsilon isn't installed.
+    shadow: Option<Arc<std::sync::Mutex<native_bot::epsilon::Shadow>>>,
     /// Events seen since the last `react()` call.
     pending: Vec<MjaiEvent>,
     /// Bot's seat in the current game; set on `start_game`.
@@ -108,6 +113,16 @@ pub struct BotManager {
     syncs_in_flight: Arc<Mutex<HashSet<String>>>,
 }
 
+/// Put Epsilon's rating on a response that has none of its own.
+fn attach_values(resp: &mut crate::bot::types::BotResponse, values: serde_json::Value) {
+    let meta = resp
+        .meta
+        .get_or_insert_with(|| serde_json::Value::Object(Default::default()));
+    if let Some(obj) = meta.as_object_mut() {
+        obj.entry("values").or_insert(values);
+    }
+}
+
 impl BotManager {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
@@ -127,6 +142,7 @@ impl BotManager {
             active_name: String::new(),
             game_num_players: 4,
             runner: None,
+            shadow: None,
             pending: Vec::new(),
             actor_id: None,
             drop_next_own_reach: false,
@@ -211,9 +227,11 @@ impl BotManager {
         if let MjaiEvent::StartGame {
             id: Some(seat),
             num_players,
+            game_meta,
             ..
         } = &event
         {
+            let east_only = game_meta.as_ref().and_then(|m| m.east_only()).unwrap_or(false);
             self.actor_id = Some(*seat);
             self.game_num_players = *num_players;
             // Pick the active bot for this game's player count, reading the
@@ -233,13 +251,45 @@ impl BotManager {
                     np = num_players
                 );
                 self.runner = None;
+                self.shadow = None;
                 self.pending.clear();
                 self.emit_status(BotStatus::Idle);
                 return Ok(());
             }
+            // The native bot on Epsilon rates its own moves; any other bot
+            // gets Epsilon beside it.
+            let self_rated = crate::bot::native::is_native(&chosen)
+                && self
+                    .config
+                    .read()
+                    .await
+                    .bot
+                    .native_model_for(*num_players)
+                    .is_epsilon();
+            // (Unit tests never start the real sidecar.)
+            self.shadow = if self_rated || cfg!(test) {
+                None
+            } else {
+                native_bot::epsilon::Shadow::new(*num_players, *seat, east_only)
+                    .map(|s| Arc::new(std::sync::Mutex::new(s)))
+            };
             self.active_name = chosen;
             self.spawn_runner().await?;
             self.pending.clear();
+        }
+
+        // The shadow sees the bridge's events as they are (no reach dedup or
+        // catch-up batching: those concern the runner's view).
+        if let Some(shadow) = &self.shadow {
+            match crate::game_state::convert::to_riichienv(&event) {
+                Ok(Some(ri)) => {
+                    if let Ok(mut s) = shadow.lock() {
+                        s.note(ri);
+                    }
+                }
+                Ok(None) => {}
+                Err(e) => debug!("bot manager: shadow skips an event: {e:#}"),
+            }
         }
 
         // No runner means we don't even have a seat yet (no start_game with
@@ -304,11 +354,21 @@ impl BotManager {
             .expect("runner is Some — checked above");
         let batch = std::mem::take(&mut self.pending);
         let started = Instant::now();
+        // Epsilon's rating runs beside the runner, so it adds no latency to
+        // the move unless it is the slower of the two.
+        let rating = self.shadow.clone().map(|shadow| {
+            tokio::task::spawn_blocking(move || shadow.lock().ok().and_then(|mut s| s.values()))
+        });
         let mut resp = match runner.react(&batch).await {
             Ok(r) => r,
             Err(e) => return Err(self.react_failed(e)),
         };
         let reaction_ms = started.elapsed().as_millis() as u64;
+        if let Some(task) = rating {
+            if let Ok(Some(values)) = task.await {
+                attach_values(&mut resp, values);
+            }
+        }
 
         // Autoplay reach follow-up (#257). A bot that declares riichi as
         // plain mjai — `reach` with no `pai` — leaves the declaring discard
@@ -393,6 +453,7 @@ impl BotManager {
             // here so resources release immediately.
             let bot = self.active_name.clone();
             self.runner = None;
+            self.shadow = None;
             self.actor_id = None;
             self.emit_status(BotStatus::Stopped { bot });
         }
