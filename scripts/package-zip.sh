@@ -136,6 +136,8 @@ EOF
   linux)
     cat >> "$STAGE/README.txt" <<'EOF'
 - Start with ./start.sh (checks Java / glibc / GPU, then runs ./akagi).
+  It keeps settings, the browser profile (logins), history and logs in
+  ~/.local/share/yuzu (or $YUZU_DATA_DIR), so a new release finds them.
     ./start.sh --cpu | --gpu      force the Epsilon-Prism device
     ./start.sh -c my-config.toml  pass a config file through
 - Requires glibc 2.39 or newer (built on Debian 13).

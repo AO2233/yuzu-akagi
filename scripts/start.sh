@@ -7,6 +7,13 @@
 #   --cpu / --gpu   force the Epsilon device (default: auto — GPU when an NVIDIA
 #                   driver and runtime/epsilon/libtorch-cu130 are present)
 #   anything else   passed to akagi (e.g. -c ./my-config.toml)
+#
+# User data (config, browser profile and logins, history, CA, logs, bots)
+# lives in one place outside the release folder, so a new version picks it
+# up: $YUZU_DATA_DIR, default ${XDG_DATA_HOME:-~/.local/share}/yuzu. Akagi
+# looks for these folders next to its binary; each one here is a symlink
+# into the data dir. A folder that is already real data (a release run
+# before this launcher) is moved into the data dir the first time.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -73,5 +80,29 @@ case "$AKAGI_EPSILON_DEVICE" in
     ;;
   *) info "Epsilon device: CPU (forced)" ;;
 esac
+
+# User data: link each folder next to the binary into the data dir.
+DATA="${YUZU_DATA_DIR:-${XDG_DATA_HOME:-$HOME/.local/share}/yuzu}"
+mkdir -p "$DATA"
+for d in configs chrome-profile history ca logs mjai_bot; do
+  src="$HERE/$d"
+  dst="$DATA/$d"
+  if [[ -L "$src" ]]; then
+    [[ "$(readlink "$src")" == "$dst" ]] && { mkdir -p "$dst"; continue; }
+    rm "$src"
+  elif [[ -d "$src" ]]; then
+    if [[ -e "$dst" ]]; then
+      keep="$src.local-$(date +%Y%m%d-%H%M%S)"
+      warn "$d exists both here and in $DATA; using $DATA, leaving this copy as $(basename "$keep")"
+      mv "$src" "$keep"
+    else
+      info "moving $d into $DATA"
+      mv "$src" "$dst"
+    fi
+  fi
+  mkdir -p "$dst"
+  ln -s "$dst" "$src"
+done
+info "data: $DATA"
 
 exec ./akagi ${ARGS[@]+"${ARGS[@]}"}
