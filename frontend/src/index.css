@@ -344,3 +344,13 @@ html.overlay-window #root {
     --term-warn: oklch(0.82 0.14 80);
     --term-bad: oklch(0.7 0.19 25);
 }
+
+/* Scroll everywhere, show no scrollbars. */
+* {
+  scrollbar-width: none;
+}
+@supports not (scrollbar-width: none) {
+  *::-webkit-scrollbar {
+    display: none;
+  }
+}

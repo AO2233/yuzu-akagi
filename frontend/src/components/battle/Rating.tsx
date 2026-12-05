@@ -4,7 +4,7 @@ import { Section } from './Tile'
 import { setRatingMode, useHasRates, useRatingMode, useRatingStore, type RatingMode } from '@/stores/ratingStore'
 import { useNumPlayers } from '@/stores/gameStore'
 import { buildTrace, CAUSES, splitChange } from '@/lib/battle/trace'
-import { useSeries } from './series'
+import { handLabel, useSeries } from './series'
 import { RatingChart } from './RatingChart'
 import { CAUSE_STYLE } from './causeStyle'
 import { kyokuLabel } from '@/lib/format'
@@ -53,6 +53,7 @@ export function Rating({ className }: { className?: string }) {
   const series = useSeries(mode, n)
   const hands = useRatingStore((s) => s.hands)
   const [pick, setPick] = useState(0)
+  const [focus, setFocus] = useState<number | null>(null)
   const trace = useMemo(() => buildTrace(hands), [hands])
   const cur = hands[hands.length - 1]
   const drawn = series[Math.min(pick, series.length - 1)]
@@ -78,25 +79,8 @@ export function Rating({ className }: { className?: string }) {
   const causes = CAUSES.filter((c) => trace.some((x) => x.cause === c))
   const hint = mode === 'exp' ? t(n === 3 ? 'battle.rating.rank_hint_3p' : 'battle.rating.rank_hint') : t('battle.rating.rates_hint')
 
-  const tone = (d: number | null) =>
-    d == null || Math.abs(d) < (drawn.up ? 0.0005 : 0.005) ? '' : d > 0 === drawn.up ? 'text-good' : 'text-bad'
-  const th = 'px-1.5 pb-1 font-sans text-[11px] font-normal text-muted-foreground'
-  const td = 'border-t border-border/50 px-1.5 py-1.5'
-  const row = (label: string, fromHand: number, dev: number, dec: number) => {
-    const sp = splitChange(trace, drawn.get, fromHand)
-    const total = causes.reduce<number | null>((a, c) => (sp[c] == null ? a : (a ?? 0) + sp[c]!), null)
-    return (
-      <tr>
-        <th scope="row" className={cn(td, 'text-left font-sans font-normal text-muted-foreground')}>{label}</th>
-        <td className={cn(td, 'text-right font-semibold', tone(total))}>{drawn.delta(total)}</td>
-        {causes.map((c) => (
-          <td key={c} className={cn(td, 'text-right')}>{sp[c] == null ? '—' : drawn.delta(sp[c])}</td>
-        ))}
-        <td className={cn(td, 'text-right')}>{dev}</td>
-        <td className={cn(td, 'text-right')}>{dec > 0 ? `${Math.round(((dec - dev) / dec) * 100)}%` : '—'}</td>
-      </tr>
-    )
-  }
+  const sp = splitChange(trace, drawn.get, focus ?? 0, focus ?? undefined)
+  const legend = causes.filter((c) => c !== 'play' || sp.play != null)
 
   return (
     <Section title={t('battle.rating.title')} meta={meta} className={className}>
@@ -120,38 +104,19 @@ export function Rating({ className }: { className?: string }) {
       </div>
 
       <div className="mt-3">
-        <RatingChart trace={trace} hands={hands} series={drawn} all={series} even={even(drawn)} />
+        <RatingChart trace={trace} hands={hands} series={drawn} all={series} even={even(drawn)} onHand={setFocus} />
       </div>
 
-      <table className="mt-2 w-full border-separate border-spacing-0 font-mono text-xs tabular-nums">
-        <thead>
-          <tr>
-            <th className={th} />
-            <th className={cn(th, 'text-right')} title={t('battle.rating.change_hint')}>
-              {t('battle.rating.change')}
-            </th>
-            {causes.map((c) => (
-              <th key={c} className={cn(th, 'text-right')} title={t(`battle.rating.cause_hint.${c}`)}>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className={cn('inline-block h-0.5 w-3 rounded-full', CAUSE_STYLE[c].swatch, c === 'settle' && 'opacity-60')} />
-                  {t(`battle.rating.cause.${c}`)}
-                </span>
-              </th>
-            ))}
-            <th className={cn(th, 'text-right')}>{t('battle.rating.dev')}</th>
-            <th className={cn(th, 'text-right')}>{t('battle.rating.agree')}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {hands.length > 1 && row(t('battle.rating.hand'), hands.length - 1, cur.deviations, cur.decisions)}
-          {row(
-            t('battle.rating.game'),
-            0,
-            hands.reduce((a, h) => a + h.deviations, 0),
-            hands.reduce((a, h) => a + h.decisions, 0),
-          )}
-        </tbody>
-      </table>
+      <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums">
+        {legend.map((c) => (
+          <li key={c} className="inline-flex items-center gap-1.5" title={t(`battle.rating.cause_hint.${c}`)}>
+            <span className={cn('h-2.5 w-1 rounded-full', CAUSE_STYLE[c].swatch)} />
+            <span className="font-sans text-muted-foreground">{t(`battle.rating.cause.${c}`)}</span>
+            <span className={cn('text-foreground', sp[c] == null && 'text-muted-foreground/50')}>{drawn.delta(sp[c])}</span>
+          </li>
+        ))}
+        {focus != null && <li className="ml-auto font-sans text-muted-foreground">{handLabel(hands[focus])}</li>}
+      </ul>
     </Section>
   )
 }

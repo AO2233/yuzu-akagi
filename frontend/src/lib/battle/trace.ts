@@ -106,15 +106,15 @@ export function buildTrace(hands: HandRating[]): TraceNode[] {
 export type Split = Record<Cause, number | null>
 
 /**
- * The change over the nodes of hands `fromHand`.. split by cause, in the unit
+ * The change over the nodes of hands `fromHand`..`toHand` split by cause, in the unit
  * `get` reads (null for a cause with no segment there). The settlement into
  * `fromHand` counts: a hand's change runs from where the one before left us.
  */
-export function splitChange(trace: TraceNode[], get: (r: Reading) => number | null, fromHand = 0): Split {
+export function splitChange(trace: TraceNode[], get: (r: Reading) => number | null, fromHand = 0, toHand = Infinity): Split {
   const out: Split = { choice: null, play: null, draw: null, others: null, settle: null }
   for (let i = 1; i < trace.length; i++) {
     const n = trace[i]
-    if (n.hand < fromHand || n.cause == null) continue
+    if (n.hand < fromHand || n.hand > toHand || n.cause == null) continue
     const a = get(trace[i - 1].at)
     const b = get(n.at)
     if (a == null || b == null) continue

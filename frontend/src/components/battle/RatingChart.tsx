@@ -1,29 +1,31 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HandRating } from '@/lib/battle/rating'
 import type { TraceNode } from '@/lib/battle/trace'
-import { CAUSE_STYLE } from './causeStyle'
-import { kyokuLabel, relativeKind } from '@/lib/format'
-import { useGameStore } from '@/stores/gameStore'
-import { Tile } from './Tile'
+import { relativeKind } from '@/lib/format'
 import { cn } from '@/lib/utils'
-import type { Series } from './series'
+import { useGameStore } from '@/stores/gameStore'
+import { CAUSE_STYLE } from './causeStyle'
+import { handLabel, type Series } from './series'
+import { Tile } from './Tile'
 
-// The standing over the game, drawn in pixels (crisp text, no stretched
-// strokes): a y axis fitted to the game on round steps, hands as alternating
-// bands with their names, and the line in segments coloured by what moved
-// the standing (our choice, the others, our draws; the settlement between
-// hands dashed). Hover reads any node.
+// Two panels on one time axis, as in a price / volume chart:
+//   level  — the standing, one line over a soft area, hands as faint bands
+//   change — every move of the standing as a signed bar coloured by its
+//            cause (up = better), so luck, the others and our choices read
+//            apart at a glance.
+// Hover reads a node in both panels at once.
 
-const H = 184
+const TOP = 150
+const GAP = 12
+const BOT = 48
+const H = TOP + GAP + BOT
+const M = { l: 2, r: 54, t: 8 }
 
-const handLabel = (h: HandRating) => `${kyokuLabel(h.bakaze, h.kyoku)}${h.honba > 0 ? ` ${h.honba}` : ''}`
-const M = { l: 38, r: 46, t: 22, b: 10 }
-
-/** Round tick steps that give 3..6 ticks over the span. */
+/** Round tick steps that give 3..4 ticks over the span. */
 function ticks(lo: number, hi: number, steps: number[]): { lo: number; hi: number; at: number[] } {
   const span = hi - lo
-  const step = steps.find((s) => span / s <= 5) ?? steps[steps.length - 1]
+  const step = steps.find((s) => span / s <= 4) ?? steps[steps.length - 1]
   const a = Math.floor(lo / step + 1e-9) * step
   const b = Math.ceil(hi / step - 1e-9) * step
   const at: number[] = []
@@ -37,17 +39,19 @@ export function RatingChart({
   series,
   all,
   even = null,
+  onHand,
 }: {
   trace: TraceNode[]
   hands: HandRating[]
-  /** The series drawn. */
   series: Series
-  /** Every series of the mode, read out on hover. */
   all: Series[]
-  /** The value of an even game (no skill, no luck): a dashed reference. */
+  /** An even game (every finish equally likely): a faint reference. */
   even?: number | null
+  /** The hand under the pointer (null: none). */
+  onHand?: (hand: number | null) => void
 }) {
   const { t } = useTranslation()
+  const gid = useId().replace(/:/g, '')
   const box = useRef<HTMLDivElement>(null)
   const [W, setW] = useState(0)
   const [hover, setHover] = useState<number | null>(null)
@@ -64,38 +68,51 @@ export function RatingChart({
   }, [])
 
   const geo = useMemo(() => {
-    const vals = trace.map((n) => series.get(n.at)).filter((v): v is number => v != null)
-    if (vals.length < 2 || W === 0) return null
-    const min = Math.min(...vals)
-    const max = Math.max(...vals)
+    const vals = trace.map((n) => series.get(n.at))
+    const known = vals.filter((v): v is number => v != null)
+    if (known.length < 2 || W === 0) return null
+    const min = Math.min(...known)
+    const max = Math.max(...known)
     // Never zoom past a fifth of the scale: that would only magnify noise.
     const full = Math.abs(series.hi - series.lo)
-    const pad = Math.max(full * 0.2 - (max - min), 0) / 2 + (max - min) * 0.08
+    const pad = Math.max(full * 0.2 - (max - min), 0) / 2 + (max - min) * 0.1
     const lo = Math.max(Math.min(series.lo, series.hi), min - pad)
     const hi = Math.min(Math.max(series.lo, series.hi), max + pad)
-    const steps = series.up ? [0.02, 0.05, 0.1, 0.2, 0.25] : [0.05, 0.1, 0.25, 0.5, 1]
-    const tk = ticks(lo, hi, steps)
+    const tk = ticks(lo, hi, series.up ? [0.05, 0.1, 0.2, 0.25] : [0.1, 0.25, 0.5, 1])
     const xmax = trace[trace.length - 1].x || 1
     const px = (x: number) => M.l + (x / xmax) * (W - M.l - M.r)
-    // Rates grow upwards; the rank's best (1st) is at the top.
     const py = (v: number) => {
       const f = (v - tk.lo) / (tk.hi - tk.lo || 1)
-      return M.t + (series.up ? 1 - f : f) * (H - M.t - M.b)
+      return M.t + (series.up ? 1 - f : f) * (TOP - M.t)
     }
+    // Signed changes, "up" = better in either unit.
+    const deltas = trace.map((n, i) => {
+      if (i === 0 || n.cause == null || vals[i] == null || vals[i - 1] == null) return null
+      const d = vals[i]! - vals[i - 1]!
+      return series.up ? d : -d
+    })
+    // Scale to the typical move, not the rare jump (a settlement): those clip.
+    const mags = deltas.filter((d): d is number => d != null && d !== 0).map(Math.abs).sort((a, b) => a - b)
+    const q = mags.length ? mags[Math.floor(mags.length * 0.9)] : 0
+    const dmax = Math.max(series.up ? 0.01 : 0.02, q * 2.5)
+    const zero = TOP + GAP + BOT / 2
+    const bh = (d: number) => Math.max(-1, Math.min(1, d / dmax)) * (BOT / 2 - 1)
+    const pts = trace
+      .map((n, i) => (vals[i] == null ? null : ([px(n.x), py(vals[i]!)] as const)))
+      .filter((p): p is readonly [number, number] => p != null)
+    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
+    const area = `${line}L${pts[pts.length - 1][0].toFixed(1)},${TOP}L${pts[0][0].toFixed(1)},${TOP}Z`
     const bands = hands.map((h, k) => {
       const xs = trace.filter((n) => n.hand === k).map((n) => n.x)
       if (xs.length === 0) return null
-      const x0 = k === 0 ? 0 : (Math.min(...xs) + (trace.filter((n) => n.hand === k - 1).at(-1)?.x ?? 0)) / 2
-      const next = trace.find((n) => n.hand === k + 1)
-      const x1 = next ? (Math.max(...xs) + next.x) / 2 : xmax
+      const before = trace.filter((n) => n.hand === k - 1).at(-1)?.x
+      const next = trace.find((n) => n.hand === k + 1)?.x
+      const x0 = before == null ? 0 : (Math.min(...xs) + before) / 2
+      const x1 = next == null ? xmax : (Math.max(...xs) + next) / 2
       return { k, x0: px(x0), x1: px(x1), label: handLabel(h) }
     })
-    return { tk, px, py, bands }
+    return { tk, px, py, vals, deltas, zero, bh, line, area, bands }
   }, [trace, hands, series, W])
-
-  const fmtTick = (v: number, top: boolean) =>
-    series.up ? `${Math.round(v * 100)}${top ? '%' : ''}` : v.toFixed(Math.abs(v % 1) < 1e-9 ? 0 : 2)
-  const topTick = geo ? (series.up ? geo.tk.at[geo.tk.at.length - 1] : geo.tk.at[0]) : null
 
   const onMove = (e: React.PointerEvent<SVGRectElement>) => {
     if (!geo) return
@@ -106,96 +123,105 @@ export function RatingChart({
       if (Math.abs(geo.px(n.x) - x) < Math.abs(geo.px(trace[best].x) - x)) best = i
     })
     setHover(best)
+    onHand?.(trace[best].hand)
   }
 
+  const fmtTick = (v: number) => (series.up ? `${Math.round(v * 100)}%` : v.toFixed(Math.abs(v % 1) < 1e-9 ? 0 : 2))
   const node = hover != null ? trace[hover] : null
-  const prev = hover != null && hover > 0 ? trace[hover - 1] : null
-  const last = trace[trace.length - 1]
+  const lastV = geo?.vals[geo.vals.length - 1]
+  const color = 'currentColor'
 
   return (
-    <div ref={box} className="relative w-full" style={{ height: H }}>
+    <div ref={box} className="relative w-full select-none" style={{ height: H }}>
       {geo && (
-        <svg width={W} height={H} className="block font-mono" role="img" aria-label={series.label}>
+        <svg width={W} height={H} className={cn("block overflow-visible font-mono tabular-nums", series.text)} role="img" aria-label={series.label}>
+          <defs>
+            <linearGradient id={`${gid}fill`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" style={{ stopColor: color, stopOpacity: 0.24 }} />
+              <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
+            </linearGradient>
+          </defs>
+
+          {/* hands */}
           {geo.bands.map(
             (b) =>
               b && (
                 <g key={b.k}>
-                  {b.k % 2 === 1 && <rect x={b.x0} y={M.t - 14} width={b.x1 - b.x0} height={H - M.t - M.b + 14} className="fill-foreground/[0.035]" />}
-                  {b.x1 - b.x0 > 26 && (
-                    <text x={b.x0 + 4} y={M.t - 5} className="fill-muted-foreground text-[10px]">
+                  {b.k % 2 === 1 && <rect x={b.x0} y={0} width={b.x1 - b.x0} height={H} className="fill-foreground/[0.03]" />}
+                  {b.x1 - b.x0 > 34 && (
+                    <text x={b.x0 + 6} y={TOP - 6} className="fill-muted-foreground/60 font-sans text-[10px]">
                       {b.label}
                     </text>
                   )}
                 </g>
               ),
           )}
+
+          {/* scale */}
           {geo.tk.at.map((v) => (
             <g key={v}>
-              <line x1={M.l} x2={W - M.r} y1={geo.py(v)} y2={geo.py(v)} className="stroke-border" strokeWidth={1} />
-              <text x={M.l - 6} y={geo.py(v)} dy="0.32em" textAnchor="end" className="fill-muted-foreground text-[10px]">
-                {fmtTick(v, v === topTick)}
+              <line x1={M.l} x2={W - M.r} y1={geo.py(v)} y2={geo.py(v)} className="stroke-border/60" strokeDasharray="2 4" />
+              <text x={W - M.r + 8} y={geo.py(v)} dy="0.32em" className="fill-muted-foreground/80 text-[10px]">
+                {fmtTick(v)}
               </text>
             </g>
           ))}
-          {even != null && even >= Math.min(geo.tk.lo, geo.tk.hi) && even <= Math.max(geo.tk.lo, geo.tk.hi) && (
-            <g>
-              <line x1={M.l} x2={W - M.r} y1={geo.py(even)} y2={geo.py(even)} className="stroke-muted-foreground/60" strokeDasharray="1 3" strokeWidth={1} />
-              <text x={W - M.r + 6} y={geo.py(even)} dy="0.32em" className="fill-muted-foreground text-[10px]">
-                {t('battle.rating.even')}
-              </text>
-            </g>
+          {even != null && even > Math.min(geo.tk.lo, geo.tk.hi) && even < Math.max(geo.tk.lo, geo.tk.hi) && (
+            <line x1={M.l} x2={W - M.r} y1={geo.py(even)} y2={geo.py(even)} className="stroke-muted-foreground/50" strokeDasharray="1 3" />
           )}
+
+          {/* level */}
+          <path d={geo.area} fill={`url(#${gid}fill)`} />
+          <path d={geo.line} fill="none" style={{ stroke: color }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
           {trace.map((n, i) => {
-            if (i === 0 || n.cause == null) return null
-            const a = series.get(trace[i - 1].at)
-            const b = series.get(n.at)
-            if (a == null || b == null) return null
-            const st = CAUSE_STYLE[n.cause]
+            const d = geo.deltas[i]
+            if (n.cause !== 'choice' || geo.vals[i] == null || d == null) return null
+            if (Math.abs(d) < (series.up ? 0.005 : 0.01)) return null
+            return <circle key={i} cx={geo.px(n.x)} cy={geo.py(geo.vals[i]!)} r={4} className="fill-cause-choice stroke-background" strokeWidth={2} />
+          })}
+
+          {/* change */}
+          <line x1={M.l} x2={W - M.r} y1={geo.zero} y2={geo.zero} className="stroke-border" />
+          {trace.map((n, i) => {
+            const d = geo.deltas[i]
+            if (d == null || n.cause == null) return null
+            const h = geo.bh(d)
+            if (Math.abs(h) < 0.75) return null
+            const x = geo.px(n.x)
             return (
               <line
                 key={i}
-                x1={geo.px(trace[i - 1].x)}
-                y1={geo.py(a)}
-                x2={geo.px(n.x)}
-                y2={geo.py(b)}
-                className={st.stroke}
-                strokeWidth={st.width}
-                strokeDasharray={st.dash}
+                x1={x}
+                x2={x}
+                y1={geo.zero}
+                y2={geo.zero - h}
+                className={cn(CAUSE_STYLE[n.cause].stroke, 'transition-opacity', hover != null && hover !== i && 'opacity-40')}
+                strokeWidth={2.5}
                 strokeLinecap="round"
               />
             )
           })}
-          {/* Choices that cost something visible get a marker. */}
-          {trace.map((n, i) => {
-            if (n.cause !== 'choice') return null
-            const a = series.get(trace[i - 1].at)
-            const b = series.get(n.at)
-            if (a == null || b == null || Math.abs(b - a) < (series.up ? 0.005 : 0.01)) return null
-            return <circle key={i} cx={geo.px(n.x)} cy={geo.py(b)} r={3.5} className="fill-cause-choice stroke-background" strokeWidth={1.5} />
-          })}
-          {(() => {
-            const v = series.get(last.at)
-            if (v == null) return null
-            return (
-              <g>
-                <circle cx={geo.px(last.x)} cy={geo.py(v)} r={4} className="fill-foreground stroke-background" strokeWidth={2} />
-                <text x={geo.px(last.x) + 8} y={geo.py(v)} dy="0.32em" className="fill-foreground text-[11px] font-semibold">
-                  {series.fmt(v)}
-                </text>
-              </g>
-            )
-          })()}
-          {node &&
-            (() => {
-              const v = series.get(node.at)
-              const x = geo.px(node.x)
-              return (
-                <g pointerEvents="none">
-                  <line x1={x} x2={x} y1={M.t - 4} y2={H - M.b} className="stroke-foreground/30" strokeWidth={1} />
-                  {v != null && <circle cx={x} cy={geo.py(v)} r={4.5} className="fill-background stroke-foreground" strokeWidth={2} />}
-                </g>
-              )
-            })()}
+
+          {/* now */}
+          {lastV != null && (
+            <g>
+              <circle cx={geo.px(trace[trace.length - 1].x)} cy={geo.py(lastV)} r={4} className="fill-background" style={{ stroke: color }} strokeWidth={2} />
+              <rect x={W - M.r + 3} y={geo.py(lastV) - 9} width={M.r - 3} height={18} rx={4} style={{ fill: color }} />
+              <text x={W - M.r + 3 + (M.r - 3) / 2} y={geo.py(lastV)} dy="0.34em" textAnchor="middle" className="fill-background text-[10px] font-semibold">
+                {series.fmt(lastV)}
+              </text>
+            </g>
+          )}
+
+          {/* hover */}
+          {node && (
+            <g pointerEvents="none">
+              <line x1={geo.px(node.x)} x2={geo.px(node.x)} y1={0} y2={H} className="stroke-foreground/25" />
+              {geo.vals[hover!] != null && (
+                <circle cx={geo.px(node.x)} cy={geo.py(geo.vals[hover!]!)} r={5} className="fill-background" style={{ stroke: color }} strokeWidth={2.5} />
+              )}
+            </g>
+          )}
           <rect
             x={M.l}
             y={0}
@@ -203,44 +229,41 @@ export function RatingChart({
             height={H}
             fill="transparent"
             onPointerMove={onMove}
-            onPointerLeave={() => setHover(null)}
+            onPointerLeave={() => {
+              setHover(null)
+              onHand?.(null)
+            }}
           />
         </svg>
       )}
+
       {node && geo && (
         <div
-          className="pointer-events-none absolute z-10 min-w-36 rounded-md border border-border bg-popover px-2.5 py-1.5 font-mono text-[11px] text-popover-foreground shadow-md tabular-nums"
-          style={{
-            top: 4,
-            left: Math.min(Math.max(geo.px(node.x) + 10, 0), W - 160),
-          }}
+          className="pointer-events-none absolute top-1 z-10 w-44 rounded-lg border border-border/60 bg-popover/95 px-3 py-2 font-mono text-[11px] text-popover-foreground shadow-lg backdrop-blur tabular-nums"
+          style={{ left: geo.px(node.x) > W / 2 ? geo.px(node.x) - 188 : geo.px(node.x) + 12 }}
         >
-          <div className="mb-1 flex items-center gap-2 font-sans text-muted-foreground">
+          <div className="mb-1.5 flex items-center gap-1.5 font-sans text-muted-foreground">
             <span>{handLabel(hands[node.hand])}</span>
             {node.discard && (
-              <span className="inline-flex items-center gap-1 text-foreground">
+              <span className="ml-auto inline-flex items-center gap-1 text-foreground">
                 {t(`battle.seat_full.${relativeKind(node.discard.actor, us, np)}`)}
                 <Tile tiles={node.discard.pai} size="xs" />
               </span>
             )}
-            {node.cause && (
-              <span className="ml-auto inline-flex items-center gap-1">
-                <span className={cn('inline-block size-2 rounded-full', CAUSE_STYLE[node.cause].swatch)} />
-                {t(`battle.rating.cause.${node.cause}`)}
-              </span>
-            )}
           </div>
-          {all.map((s) => {
-            const v = s.get(node.at)
-            const p = prev ? s.get(prev.at) : null
-            return (
-              <div key={s.label} className="flex items-baseline gap-3">
-                <span className="font-sans text-muted-foreground">{s.label}</span>
-                <span className="ml-auto font-semibold">{s.fmt(v)}</span>
-                <span className="w-12 text-right text-muted-foreground">{v != null && p != null ? s.delta(v - p) : ''}</span>
-              </div>
-            )
-          })}
+          {all.map((s) => (
+            <div key={s.label} className="flex items-baseline justify-between gap-3">
+              <span className="font-sans text-muted-foreground">{s.label}</span>
+              <span className="font-semibold">{s.fmt(s.get(node.at))}</span>
+            </div>
+          ))}
+          {node.cause && geo.deltas[hover!] != null && (
+            <div className="mt-1.5 flex items-center gap-1.5 border-t border-border/60 pt-1.5">
+              <span className={cn('size-2 rounded-full', CAUSE_STYLE[node.cause].swatch)} />
+              <span className="font-sans text-muted-foreground">{t(`battle.rating.cause.${node.cause}`)}</span>
+              <span className="ml-auto">{series.delta(series.up ? geo.deltas[hover!]! : -geo.deltas[hover!]!)}</span>
+            </div>
+          )}
         </div>
       )}
     </div>

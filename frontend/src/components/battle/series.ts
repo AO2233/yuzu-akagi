@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next'
 import { pct, pp } from '@/lib/battle/standing'
-import type { Loss } from '@/lib/battle/rating'
+import type { HandRating, Loss } from '@/lib/battle/rating'
+import { kyokuLabel } from '@/lib/format'
 import type { Reading } from '@/lib/battle/trace'
 import type { RatingMode } from '@/stores/ratingStore'
 
@@ -62,3 +63,5 @@ export function useSeries(mode: RatingMode, n: number): Series[] {
   ]
 }
 
+
+export const handLabel = (h: HandRating) => `${kyokuLabel(h.bakaze, h.kyoku)}${h.honba > 0 ? `·${h.honba}` : ''}`
