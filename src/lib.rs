@@ -189,6 +189,13 @@ pub fn run() {
 
                 ipc::install(app.handle(), state.clone())?;
 
+                // `YUZU_REPLAY=<game.mjai.jsonl>`: feed a recorded game into the
+                // live pipeline (bot, rating, UI) as if captured, one event every
+                // `YUZU_REPLAY_MS` (default 120) after `YUZU_REPLAY_DELAY_S` (8).
+                if let Ok(path) = std::env::var("YUZU_REPLAY") {
+                    tauri::async_runtime::spawn(replay(path.into(), mjai_bus.clone()));
+                }
+
                 // Sync the toggles with the (closed) overlay; it does not open.
                 ipc::overlay::reconcile(app.handle(), &overlay_cfg);
 
@@ -391,4 +398,25 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+async fn replay(path: std::path::PathBuf, bus: event_bus::MjaiBus) {
+    let env = |k: &str, d: u64| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let text = match tokio::fs::read_to_string(&path).await {
+        Ok(t) => t,
+        Err(e) => return error!("replay {}: {e}", path.display()),
+    };
+    tokio::time::sleep(std::time::Duration::from_secs(env("YUZU_REPLAY_DELAY_S", 8))).await;
+    let step = std::time::Duration::from_millis(env("YUZU_REPLAY_MS", 120));
+    info!("replaying {}", path.display());
+    for line in text.lines().filter(|l| !l.trim().is_empty()) {
+        match serde_json::from_str::<schema::MjaiEvent>(line) {
+            Ok(ev) => {
+                let _ = bus.send(ev);
+            }
+            Err(e) => warn!("replay: skip {line}: {e}"),
+        }
+        tokio::time::sleep(step).await;
+    }
+    info!("replay done");
 }
