@@ -1484,7 +1484,7 @@ pub async fn delete_game_history_entry(id: String, state: State<'_, AppState>) -
 /// point the auto-updater at a fork.
 const UPSTREAM_REPO: &str = "shinkuan/Akagi";
 
-/// jangAI build: self-update is off. An upstream release would replace this
+/// yuzu build: self-update is off. An upstream release would replace this
 /// binary with one that lacks the Epsilon-Prism integration, so the check
 /// always reports "up to date". Flip to re-enable.
 const SELF_UPDATE_ENABLED: bool = false;

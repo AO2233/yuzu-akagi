@@ -54,7 +54,7 @@ export type AnnouncementEntry = {
  * it — the release tagging script refuses to tag a version that has no
  * committed entry here. See README.md in this directory for the workflow.
  */
-// jangAI build: v3.5.0 (MJOT in-app purchase), v3.6.0's update-source item
+// yuzu build: v3.5.0 (MJOT in-app purchase), v3.6.0's update-source item
 // and v3.7.0's review item are dropped — those features are hidden here.
 export const ANNOUNCEMENTS: AnnouncementEntry[] = [
   {

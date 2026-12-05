@@ -259,7 +259,7 @@ mod tests {
     /// an easy way to get "table before value" ordering wrong. Pure string
     /// round-trip, no network: every value is a placeholder (loopback URL,
     /// fake key, made-up model ids).
-    /// jangAI build: a stored cloud opt-in from an upstream install is dropped
+    /// yuzu build: a stored cloud opt-in from an upstream install is dropped
     /// on load — there is no UI left to turn it off.
     #[test]
     fn load_turns_hidden_cloud_inference_off() {

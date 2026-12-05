@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-/// jangAI build: cloud inference (MJOT) is hidden. Flip to bring back the
+/// yuzu build: cloud inference (MJOT) is hidden. Flip to bring back the
 /// stored `bot.api.enabled` switch.
 pub const CLOUD_INFERENCE_ENABLED: bool = false;
 
@@ -370,7 +370,7 @@ impl BotConfig {
         }
     }
 
-    /// jangAI build: cloud inference is not surfaced anywhere in the UI, so a
+    /// yuzu build: cloud inference is not surfaced anywhere in the UI, so a
     /// stored `bot.api.enabled = true` (from an earlier upstream install)
     /// would route every classic-model decision to the cloud with no switch
     /// left to turn it off. Applied on load and on every `update_config`.

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# jangAI launcher for the portable Linux build (copied next to `akagi` by
+# yuzu launcher for the portable Linux build (copied next to `akagi` by
 # scripts/package-zip.sh). Checks what the Epsilon-Prism engine needs, picks
 # the inference device, then starts Akagi.
 #
@@ -12,8 +12,8 @@ set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$HERE"
 
-warn() { printf '\033[33m[jangAI] %s\033[0m\n' "$*" >&2; }
-info() { printf '[jangAI] %s\n' "$*" >&2; }
+warn() { printf '\033[33m[yuzu] %s\033[0m\n' "$*" >&2; }
+info() { printf '[yuzu] %s\n' "$*" >&2; }
 
 ARGS=()
 for a in "$@"; do

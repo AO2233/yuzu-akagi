@@ -88,7 +88,7 @@ else
   echo "note: runtime/epsilon missing — packaging without Epsilon-Prism" >&2
 fi
 
-# jangAI launcher: checks Java / glibc / GPU, picks the Epsilon device.
+# yuzu launcher: checks Java / glibc / GPU, picks the Epsilon device.
 if [[ "$OS" == "linux" ]]; then
   install -m 755 "$ROOT/scripts/start.sh" "$STAGE/start.sh"
 fi

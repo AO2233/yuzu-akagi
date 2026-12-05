@@ -11,7 +11,7 @@
 #                                   and libcudart.so.13
 #
 # Usage: scripts/fetch-epsilon.sh [--gpu] [EPSILON_SRC]
-#   EPSILON_SRC defaults to ../epsilon (the jangAI layout), then ../../Epsilon.
+#   EPSILON_SRC defaults to ../epsilon (the yuzu layout), then ../../Epsilon.
 #
 # Needs: JDK 21+, gh logged in with the read:packages scope (the Epsilon build
 # pulls KoutaChan's DJL fork from GitHub Packages), curl, unzip.
