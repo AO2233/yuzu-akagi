@@ -33,13 +33,12 @@ export function RiskChip({ value, className }: { value: number | null; className
   )
 }
 
-/** One option: its mark (calls) or tile (discards), sized for a list row. */
+/** One option as action mark + its tiles, sized for a list row. */
 export function CandidateFace({ c, size = 'sm' }: { c: Candidate; size?: 'xs' | 'sm' }) {
-  if (c.kind === 'dahai' && c.tiles.length) return <Tile tiles={c.tiles[0]} size={size} />
   return (
-    <span className="inline-flex items-center gap-1">
-      <ActionMark kind={c.kind} size="sm" />
-      {c.tiles.length > 0 && <Tile tiles={c.tiles} size="xs" />}
+    <span className="inline-flex items-center gap-1.5">
+      <ActionMark kind={c.kind} size="sm" className="min-w-9" />
+      {c.tiles.length > 0 && <Tile tiles={c.kind === 'dahai' ? c.tiles[0] : c.tiles} size={c.kind === 'dahai' ? size : 'xs'} />}
     </span>
   )
 }
@@ -158,7 +157,7 @@ export function DecisionCard({ className }: { className?: string }) {
       }}
     >
       <div className="flex min-h-[5.5rem] items-center gap-4">
-        {d.kind !== 'dahai' && <ActionMark kind={d.kind} size="lg" />}
+        <ActionMark kind={d.kind} size="lg" />
         {tiles.length > 0 && <Tile tiles={tiles} size={d.kind === 'dahai' ? 'xl' : 'lg'} />}
         <div className="ml-auto text-right">
           {isHora && score ? (

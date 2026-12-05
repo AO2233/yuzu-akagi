@@ -106,7 +106,7 @@ export function Overlay({ preview }: { preview?: { decision: Decision | null; an
         ) : (
           <>
             <div ref={leadRef} data-tauri-drag-region className="flex min-h-0 flex-1 items-center gap-3">
-              {decision.kind !== 'dahai' && <ActionMark kind={decision.kind} size="lg" />}
+              <ActionMark kind={decision.kind} size="lg" />
               {decision.tiles.length > 0 && (
                 <Mahgen seq={mjaiToMahgen(decision.tiles)} kind="overlay-show" containerRef={leadRef} />
               )}

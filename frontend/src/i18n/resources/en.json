@@ -1084,6 +1084,9 @@
     "sticks": "Honba / riichi sticks",
     "honba": "Honba",
     "kyotaku": "Riichi sticks",
-    "board": "Table view"
+    "board": "Table view",
+    "worst_tile": "Your most dangerous tile",
+    "worst_tile_hint": "The tile in your hand most likely to deal into this player",
+    "tenpai_rate_hint": "Rule-based estimate from riichi, calls and discards — not a read of their hand"
   }
 }

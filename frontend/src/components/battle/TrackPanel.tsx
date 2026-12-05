@@ -12,7 +12,6 @@ import { cn } from '@/lib/utils'
 function MoveFace({ m }: { m: Move | null }) {
   if (!m) return <ActionMark kind="none" size="sm" />
   const kind = kindOfResponse(m.type) ?? 'none'
-  if (kind === 'dahai' && m.pai) return <Tile tiles={m.pai} size="xs" />
   return (
     <span className="inline-flex items-center gap-1">
       <ActionMark kind={kind} size="sm" />

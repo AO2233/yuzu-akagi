@@ -1084,6 +1084,9 @@
     "sticks": "本場 / 供託",
     "honba": "本場",
     "kyotaku": "供託",
-    "board": "牌桌視圖"
+    "board": "牌桌視圖",
+    "worst_tile": "我最危險的牌",
+    "worst_tile_hint": "我手裡對這家放銃率最高的牌",
+    "tenpai_rate_hint": "依立直、副露與捨牌數的規則估算，不是對其手牌的預測"
   }
 }
