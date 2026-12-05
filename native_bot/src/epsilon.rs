@@ -573,10 +573,11 @@ impl Session {
     }
 
     /// Our final-rank chances right now, when we have no decision of our own:
-    /// right after another seat's discard we cannot call, read as a pass.
+    /// right after another seat's discard we cannot call (read as a pass), or
+    /// right after a hora / ryukyoku (the settled table read by G; `true`).
     /// `None` when there is nothing to read (a decision of ours is pending,
-    /// the last event was not such a discard, no rank head) or on failure.
-    pub fn standing(&mut self) -> Option<Vec<f32>> {
+    /// the last event was neither, no rank head) or on failure.
+    pub fn standing(&mut self) -> Option<(Vec<f32>, bool)> {
         if self.dead || !self.open() {
             return None;
         }
@@ -594,7 +595,8 @@ impl Session {
             self.dead = true;
             return None;
         }
-        serde_json::from_value(reply.get("rank")?.clone()).ok()
+        let rank = serde_json::from_value(reply.get("rank")?.clone()).ok()?;
+        Some((rank, reply.get("settle") == Some(&Value::Bool(true))))
     }
 
     /// Open the session on the sidecar if it is ready and this session is not
@@ -681,9 +683,10 @@ impl Shadow {
         values_json(&ranked)
     }
 
-    /// Our final-rank chances after another seat's discard we cannot call
-    /// ([`Session::standing`]); `None` when there is nothing to read.
-    pub fn standing(&mut self) -> Option<Vec<f32>> {
+    /// Our final-rank chances after another seat's discard we cannot call, or
+    /// after a settlement ([`Session::standing`]); `None` when there is
+    /// nothing to read.
+    pub fn standing(&mut self) -> Option<(Vec<f32>, bool)> {
         self.session.standing()
     }
 }
@@ -905,6 +908,16 @@ fn to_wire(ev: &MjaiEvent) -> Option<Value> {
     let mut v = serde_json::to_value(ev).ok()?;
     let obj = v.as_object_mut()?;
     match ev {
+        // The settlements only carry what the bridge needs to read the next
+        // hand's table (G): the winner and the point changes.
+        MjaiEvent::Hora {
+            actor,
+            delta: Some(d),
+            ..
+        } => return Some(json!({"type": "hora", "actor": actor, "deltas": d})),
+        MjaiEvent::Ryukyoku { delta: Some(d), .. } => {
+            return Some(json!({"type": "ryukyoku", "deltas": d}))
+        }
         MjaiEvent::StartGame { .. }
         | MjaiEvent::EndGame
         | MjaiEvent::EndKyoku
@@ -932,6 +945,15 @@ mod tests {
 
     fn ev(line: &str) -> MjaiEvent {
         serde_json::from_str(line).unwrap()
+    }
+
+    #[test]
+    fn wire_keeps_settlement_deltas() {
+        let h = to_wire(&ev(r#"{"type":"hora","actor":2,"target":0,"deltas":[-2300,0,2300,0]}"#)).unwrap();
+        assert_eq!(h, json!({"type": "hora", "actor": 2, "deltas": [-2300, 0, 2300, 0]}));
+        let r = to_wire(&ev(r#"{"type":"ryukyoku","deltas":[-1000,-1000,3000,-1000]}"#)).unwrap();
+        assert_eq!(r, json!({"type": "ryukyoku", "deltas": [-1000, -1000, 3000, -1000]}));
+        assert!(to_wire(&ev(r#"{"type":"ryukyoku"}"#)).is_none());
     }
 
     #[test]

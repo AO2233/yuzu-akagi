@@ -4,6 +4,7 @@
 #   runtime/epsilon/
 #     epsilon-bridge.jar            Java sidecar (built from ../epsilon)
 #     rank-head-{4,3}p.bin          final-rank heads (../epsilon/epsilon-research/heads)
+#     g-head-{4,3}p.bin             between-hand table -> final ranks (same place)
 #     epsilon-prism-v760/           4p weights   (KoutaChan/Epsilon release)
 #     epsilon-prism-3p-u3-v413/     3p weights   (KoutaChan/Epsilon pre-release)
 #     libtorch/lib/                 CPU libtorch 2.11.0, runtime .so only
@@ -56,8 +57,9 @@ echo "==> building epsilon-bridge from $SRC"
     -pl epsilon-bridge -am package
 )
 cp "$SRC/epsilon-bridge/target/epsilon-bridge-1.0-SNAPSHOT-all.jar" "$OUT/epsilon-bridge.jar"
-# Final-rank heads (P(1st)..P(last) per option); the bridge reads them beside the weights.
-for h in "$SRC"/epsilon-research/heads/rank-head-*p.bin; do
+# Final-rank heads (P(1st)..P(last) per option) and G (the settled table at a
+# hora / ryukyoku); the bridge reads them beside the weights.
+for h in "$SRC"/epsilon-research/heads/rank-head-*p.bin "$SRC"/epsilon-research/heads/g-head-*p.bin; do
   [[ -f "$h" ]] && cp "$h" "$OUT/"
 done
 

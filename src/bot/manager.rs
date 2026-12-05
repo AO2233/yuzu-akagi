@@ -296,22 +296,28 @@ impl BotManager {
                 Err(e) => debug!("bot manager: shadow skips an event: {e:#}"),
             }
             // Between our decisions the standing still moves: read it after
-            // every discard of another seat (a few ms; awaited so it stays
-            // in order with the events).
-            if let MjaiEvent::Dahai { actor, pai, .. } = &event {
-                if Some(*actor) != self.actor_id {
-                    let shadow = shadow.clone();
-                    let read = tokio::task::spawn_blocking(move || {
-                        shadow.lock().ok().and_then(|mut s| s.standing())
-                    })
-                    .await;
-                    if let Ok(Some(rank)) = read {
-                        let _ = crate::event_bus::standing_bus().send(crate::event_bus::Standing {
-                            actor: *actor,
-                            pai: pai.clone(),
-                            rank,
-                        });
-                    }
+            // every discard of another seat and at every settlement (a few
+            // ms; awaited so it stays in order with the events).
+            let discard = match &event {
+                MjaiEvent::Dahai { actor, pai, .. } if Some(*actor) != self.actor_id => {
+                    Some((Some(*actor), Some(pai.clone())))
+                }
+                MjaiEvent::Hora { .. } | MjaiEvent::Ryukyoku { .. } => Some((None, None)),
+                _ => None,
+            };
+            if let Some((actor, pai)) = discard {
+                let shadow = shadow.clone();
+                let read = tokio::task::spawn_blocking(move || {
+                    shadow.lock().ok().and_then(|mut s| s.standing())
+                })
+                .await;
+                if let Ok(Some((rank, settle))) = read {
+                    let _ = crate::event_bus::standing_bus().send(crate::event_bus::Standing {
+                        actor,
+                        pai,
+                        settle,
+                        rank,
+                    });
                 }
             }
         }

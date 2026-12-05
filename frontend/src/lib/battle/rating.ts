@@ -30,9 +30,11 @@ export type ValuePoint = {
 /** Our standing between two decisions (after another seat's discard). */
 export type StandingPoint = {
   seq: number
-  /** The discard it follows. */
-  actor: number
-  pai: string
+  /** The discard it follows (absent after a settlement). */
+  actor?: number
+  pai?: string
+  /** Read after a hora / ryukyoku. */
+  settle: boolean
   v: null
   first: number | null
   avoid: number | null
@@ -128,7 +130,7 @@ export function rateHand(
     .filter((s) => s._seq > start._seq && s.rank.length > 0)
     .map((s) => {
       const r = ratesOfDist(s.rank)
-      return { seq: s._seq, actor: s.actor, pai: s.pai, v: null, first: r.first, avoid: r.avoid, rank: r.rank }
+      return { seq: s._seq, actor: s.actor, pai: s.pai, settle: !!s.settle, v: null, first: r.first, avoid: r.avoid, rank: r.rank }
     })
 
   const loss: Loss = { v: 0, first: 0, avoid: 0, rank: 0 }

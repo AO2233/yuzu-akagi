@@ -46,8 +46,8 @@ describe('buildTrace', () => {
   it('attributes standings to the others and the decision after one to our draw', () => {
     const h = hand(1, [pt(1, 0.3), pt(5, 0.26)])
     h.standings = [
-      { seq: 3, actor: 2, pai: '5m', v: null, first: 0.28, avoid: null, rank: null },
-      { seq: 4, actor: 3, pai: 'E', v: null, first: 0.27, avoid: null, rank: null },
+      { seq: 3, actor: 2, pai: '5m', settle: false, v: null, first: 0.28, avoid: null, rank: null },
+      { seq: 4, actor: 3, pai: 'E', settle: false, v: null, first: 0.27, avoid: null, rank: null },
     ]
     h.points[1].turn = true
     const t = buildTrace([h])
@@ -60,5 +60,16 @@ describe('buildTrace', () => {
     const s = splitChange(t, (r) => r.first)
     expect(s.others).toBeCloseTo(-0.03)
     expect(s.draw).toBeCloseTo(-0.01)
+  })
+  it('puts the settlement at a hora read, and the next hand starts from it', () => {
+    const a = hand(1, [pt(1, 0.3)])
+    a.standings = [{ seq: 5, settle: true, v: null, first: 0.4, avoid: null, rank: null }]
+    const b = hand(10, [pt(12, 0.38)])
+    b.standings = [{ seq: 11, actor: 1, pai: '1p', settle: false, v: null, first: 0.41, avoid: null, rank: null }]
+    const t = buildTrace([a, b])
+    expect(t.map((n) => n.cause)).toEqual([null, 'settle', 'others', 'draw'])
+    const s = splitChange(t, (r) => r.first)
+    expect(s.settle).toBeCloseTo(0.1)
+    expect(s.others).toBeCloseTo(0.01)
   })
 })

@@ -39,7 +39,8 @@ fn main() {
             round = format!("{bakaze:?}{kyoku} {scores:?}");
         }
         let ours = matches!(&ev, MjaiEvent::Tsumo { actor, .. } if *actor as u8 == seat);
-        let their_discard = matches!(&ev, MjaiEvent::Dahai { actor, .. } if *actor as u8 != seat);
+        let their_discard = matches!(&ev, MjaiEvent::Dahai { actor, .. } if *actor as u8 != seat)
+            || matches!(&ev, MjaiEvent::Hora { .. } | MjaiEvent::Ryukyoku { .. });
         shadow.note(ev);
         if their_discard {
             // As the bot manager does: our standing after another seat's
@@ -48,9 +49,11 @@ fn main() {
             let t = Instant::now();
             let s = shadow.standing();
             slowest_standing = slowest_standing.max(t.elapsed());
-            if let Some(rank) = s {
+            if let Some((rank, settle)) = s {
                 stood += 1;
-                if stood % 40 == 1 {
+                if settle {
+                    println!("{round:40} settled: {rank:?}");
+                } else if stood % 40 == 1 {
                     println!("{round:40} standing after a discard: {rank:?}");
                 }
             }

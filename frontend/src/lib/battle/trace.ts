@@ -34,6 +34,8 @@ export type TraceNode = {
   called?: boolean
   /** Between decisions: the other seat's discard the standing follows. */
   discard?: { actor: number; pai: string }
+  /** Between decisions: read at a hora / ryukyoku. */
+  settle?: boolean
 }
 
 const CHOICE_STEP = 0.45
@@ -48,8 +50,9 @@ function sameReading(a: Reading, b: Reading): boolean {
  * Causes: a standing after another seat's discard was moved by the others; a
  * response (to a discard) too. A decision on our turn was moved by our draw
  * when it follows a standing or a response we passed; right after our call
- * or our own turn (a kan) by the game (`play`). The first node of a hand was
- * moved by the settlement.
+ * or our own turn (a kan) by the game (`play`). A standing read at a hora /
+ * ryukyoku was moved by the settlement; without one, the first node of the
+ * next hand carries it.
  */
 export function buildTrace(hands: HandRating[]): TraceNode[] {
   const out: TraceNode[] = []
@@ -62,18 +65,20 @@ export function buildTrace(hands: HandRating[]): TraceNode[] {
     ].sort((a, b) => a.seq - b.seq)
     items.forEach((it, k) => {
       const prev = out[out.length - 1]
-      const startOfHand = k === 0
-      if (prev) x += startOfHand ? HAND_GAP : it.between ? BETWEEN_STEP : 1
+      // A hand start carries the settlement unless the last hand read its own.
+      const startOfHand = k === 0 && !prev?.settle
+      if (prev) x += k === 0 ? HAND_GAP : it.between ? BETWEEN_STEP : 1
       if (it.between) {
         const s = h.standings[it.i]
         out.push({
           x,
           hand,
           at: s,
-          cause: !prev ? null : startOfHand ? 'settle' : 'others',
+          cause: !prev ? null : startOfHand || s.settle ? 'settle' : 'others',
           seq: s.seq,
           kind: 'between',
-          discard: { actor: s.actor, pai: s.pai },
+          discard: s.actor != null && s.pai ? { actor: s.actor, pai: s.pai } : undefined,
+          settle: s.settle,
         })
         return
       }

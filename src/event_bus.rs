@@ -138,13 +138,18 @@ pub fn history_bus() -> HistoryBus {
 }
 
 /// Our final-rank chances at an event between our own decisions: right after
-/// another seat's discard we cannot call (Epsilon's rank head reading a pass).
-/// Decisions carry theirs in the bot response's `meta.values`.
+/// another seat's discard we cannot call (Epsilon's rank head reading a pass),
+/// or after a hora / ryukyoku (the settled table, read by G). Decisions carry
+/// theirs in the bot response's `meta.values`.
 #[derive(Debug, Clone, serde::Serialize)]
 pub struct Standing {
-    /// The discard it follows.
-    pub actor: u8,
-    pub pai: String,
+    /// The discard it follows (absent after a settlement).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor: Option<u8>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pai: Option<String>,
+    /// Read after a hora / ryukyoku.
+    pub settle: bool,
     /// P(1st)..P(last).
     pub rank: Vec<f32>,
 }
