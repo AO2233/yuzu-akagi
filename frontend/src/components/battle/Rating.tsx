@@ -110,7 +110,9 @@ export function Rating({ className }: { className?: string }) {
       <ul className="mt-2 flex flex-wrap gap-x-4 gap-y-1 font-mono text-[11px] tabular-nums">
         {legend.map((c) => (
           <li key={c} className="inline-flex items-center gap-1.5" title={t(`battle.rating.cause_hint.${c}`)}>
-            <span className={cn('h-2.5 w-1 rounded-full', CAUSE_STYLE[c].swatch)} />
+            <svg width="14" height="6" aria-hidden className="shrink-0">
+              <line x1="1" x2="13" y1="3" y2="3" className={CAUSE_STYLE[c].stroke} strokeWidth={CAUSE_STYLE[c].width} strokeDasharray={CAUSE_STYLE[c].dash} strokeLinecap="round" />
+            </svg>
             <span className="font-sans text-muted-foreground">{t(`battle.rating.cause.${c}`)}</span>
             <span className={cn('text-foreground', sp[c] == null && 'text-muted-foreground/50')}>{drawn.delta(sp[c])}</span>
           </li>

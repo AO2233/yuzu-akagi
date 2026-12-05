@@ -1,7 +1,7 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { HandRating } from '@/lib/battle/rating'
-import type { TraceNode } from '@/lib/battle/trace'
+import { CAUSES, type TraceNode } from '@/lib/battle/trace'
 import { relativeKind } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { useGameStore } from '@/stores/gameStore'
@@ -9,17 +9,13 @@ import { CAUSE_STYLE } from './causeStyle'
 import { handLabel, type Series } from './series'
 import { Tile } from './Tile'
 
-// Two panels on one time axis, as in a price / volume chart:
-//   level  — the standing, one line over a soft area, hands as faint bands
-//   change — every move of the standing as a signed bar coloured by its
-//            cause (up = better), so luck, the others and our choices read
-//            apart at a glance.
-// Hover reads a node in both panels at once.
+// The standing over the game: one line in runs coloured by what moved it
+// (our choice, our draws, the others; the game between our decisions thin
+// grey, the settlement dashed grey), each run over a soft area in its colour.
+// Hands are faint bands. Hover reads any node.
 
-const TOP = 150
-const GAP = 12
-const BOT = 48
-const H = TOP + GAP + BOT
+const TOP = 176
+const H = TOP + 4
 const M = { l: 2, r: 54, t: 8 }
 
 /** Round tick steps that give 3..4 ticks over the span. */
@@ -91,17 +87,26 @@ export function RatingChart({
       const d = vals[i]! - vals[i - 1]!
       return series.up ? d : -d
     })
-    // Scale to the typical move, not the rare jump (a settlement): those clip.
-    const mags = deltas.filter((d): d is number => d != null && d !== 0).map(Math.abs).sort((a, b) => a - b)
-    const q = mags.length ? mags[Math.floor(mags.length * 0.9)] : 0
-    const dmax = Math.max(series.up ? 0.01 : 0.02, q * 2.5)
-    const zero = TOP + GAP + BOT / 2
-    const bh = (d: number) => Math.max(-1, Math.min(1, d / dmax)) * (BOT / 2 - 1)
-    const pts = trace
-      .map((n, i) => (vals[i] == null ? null : ([px(n.x), py(vals[i]!)] as const)))
-      .filter((p): p is readonly [number, number] => p != null)
-    const line = pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
-    const area = `${line}L${pts[pts.length - 1][0].toFixed(1)},${TOP}L${pts[0][0].toFixed(1)},${TOP}Z`
+    // Runs of consecutive segments with one cause: a line and an area each.
+    type Run = { cause: NonNullable<TraceNode['cause']>; pts: [number, number][] }
+    const runs: Run[] = []
+    trace.forEach((n, i) => {
+      if (i === 0 || n.cause == null || vals[i] == null || vals[i - 1] == null) return
+      const a: [number, number] = [px(trace[i - 1].x), py(vals[i - 1]!)]
+      const b: [number, number] = [px(n.x), py(vals[i]!)]
+      const last = runs[runs.length - 1]
+      if (last && last.cause === n.cause && last.pts[last.pts.length - 1][0] === a[0]) last.pts.push(b)
+      else runs.push({ cause: n.cause, pts: [a, b] })
+    })
+    const paths = runs.map((r) => {
+      const line = r.pts.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(1)},${y.toFixed(1)}`).join('')
+      return { cause: r.cause, line, x0: Math.round(r.pts[0][0]), x1: Math.round(r.pts[r.pts.length - 1][0]) }
+    })
+    // One area under the whole line; the runs tint it in pixel-snapped strips.
+    const all = trace
+      .map((n, i) => (vals[i] == null ? null : `${px(n.x).toFixed(1)},${py(vals[i]!).toFixed(1)}`))
+      .filter((p) => p != null)
+    const area = `M${all.join('L')}L${px(trace[trace.length - 1].x).toFixed(1)},${TOP}L${px(trace[0].x).toFixed(1)},${TOP}Z`
     const bands = hands.map((h, k) => {
       const xs = trace.filter((n) => n.hand === k).map((n) => n.x)
       if (xs.length === 0) return null
@@ -111,7 +116,7 @@ export function RatingChart({
       const x1 = next == null ? xmax : (Math.max(...xs) + next) / 2
       return { k, x0: px(x0), x1: px(x1), label: handLabel(h) }
     })
-    return { tk, px, py, vals, deltas, zero, bh, line, area, bands }
+    return { tk, px, py, vals, deltas, paths, area, bands }
   }, [trace, hands, series, W])
 
   const onMove = (e: React.PointerEvent<SVGRectElement>) => {
@@ -136,10 +141,15 @@ export function RatingChart({
       {geo && (
         <svg width={W} height={H} className={cn("block overflow-visible font-mono tabular-nums", series.text)} role="img" aria-label={series.label}>
           <defs>
-            <linearGradient id={`${gid}fill`} x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" style={{ stopColor: color, stopOpacity: 0.24 }} />
-              <stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} />
-            </linearGradient>
+            {CAUSES.map((c) => (
+              <linearGradient key={c} id={`${gid}${c}`} gradientUnits="userSpaceOnUse" x1="0" y1={M.t} x2="0" y2={TOP} className={CAUSE_STYLE[c].text}>
+                <stop offset="0%" style={{ stopColor: 'currentColor', stopOpacity: 0.26 }} />
+                <stop offset="100%" style={{ stopColor: 'currentColor', stopOpacity: 0 }} />
+              </linearGradient>
+            ))}
+            <clipPath id={`${gid}area`}>
+              <path d={geo.area} />
+            </clipPath>
           </defs>
 
           {/* hands */}
@@ -171,35 +181,31 @@ export function RatingChart({
           )}
 
           {/* level */}
-          <path d={geo.area} fill={`url(#${gid}fill)`} />
-          <path d={geo.line} fill="none" style={{ stroke: color }} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" />
+          <g clipPath={`url(#${gid}area)`}>
+            {geo.paths.map((p, i) => (
+              <rect key={`a${i}`} x={p.x0} y={M.t} width={Math.max(0, p.x1 - p.x0)} height={TOP - M.t} fill={`url(#${gid}${p.cause})`} shapeRendering="crispEdges" />
+            ))}
+          </g>
+          {geo.paths.map((p, i) => {
+            const st = CAUSE_STYLE[p.cause]
+            return (
+              <path
+                key={`l${i}`}
+                d={p.line}
+                fill="none"
+                className={st.stroke}
+                strokeWidth={st.width}
+                strokeDasharray={st.dash}
+                strokeLinejoin="round"
+                strokeLinecap="round"
+              />
+            )
+          })}
           {trace.map((n, i) => {
             const d = geo.deltas[i]
             if (n.cause !== 'choice' || geo.vals[i] == null || d == null) return null
             if (Math.abs(d) < (series.up ? 0.005 : 0.01)) return null
             return <circle key={i} cx={geo.px(n.x)} cy={geo.py(geo.vals[i]!)} r={4} className="fill-cause-choice stroke-background" strokeWidth={2} />
-          })}
-
-          {/* change */}
-          <line x1={M.l} x2={W - M.r} y1={geo.zero} y2={geo.zero} className="stroke-border" />
-          {trace.map((n, i) => {
-            const d = geo.deltas[i]
-            if (d == null || n.cause == null) return null
-            const h = geo.bh(d)
-            if (Math.abs(h) < 0.75) return null
-            const x = geo.px(n.x)
-            return (
-              <line
-                key={i}
-                x1={x}
-                x2={x}
-                y1={geo.zero}
-                y2={geo.zero - h}
-                className={cn(CAUSE_STYLE[n.cause].stroke, 'transition-opacity', hover != null && hover !== i && 'opacity-40')}
-                strokeWidth={2.5}
-                strokeLinecap="round"
-              />
-            )
           })}
 
           {/* now */}
