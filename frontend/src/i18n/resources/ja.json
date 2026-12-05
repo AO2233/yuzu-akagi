@@ -208,6 +208,7 @@
     "detail_raw_hex": "生データ（hex）",
     "detail_event": "イベント",
     "detail_bot": "Bot",
+    "detail_engine": "エンジン",
     "detail_actor": "プレイヤー",
     "detail_reaction": "反応時間",
     "detail_trigger": "トリガーイベント",

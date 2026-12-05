@@ -19,7 +19,7 @@ use crate::game_state::convert;
 use crate::schema::MjaiEvent;
 use anyhow::Result;
 use async_trait::async_trait;
-use native_bot::engine::{BotAction, Decision, Engine};
+use native_bot::engine::{BotAction, Decision, DecisionSource, Engine};
 use serde_json::Value;
 use tracing::warn;
 
@@ -43,6 +43,8 @@ pub fn build(actor_id: u8, num_players: u8, config: &AppConfig) -> Result<Box<dy
 pub struct NativeBot {
     engine: Engine,
     seat: u8,
+    /// Epsilon-Prism was selected, so a CNN answer is a fallback.
+    wants_epsilon: bool,
 }
 
 impl NativeBot {
@@ -65,7 +67,11 @@ impl NativeBot {
         if model.is_epsilon() && !engine.uses_epsilon() {
             warn!("native bot: Epsilon-Prism selected but runtime/epsilon is not installed; using the built-in model");
         }
-        Ok(Self { engine, seat: actor_id })
+        Ok(Self {
+            engine,
+            seat: actor_id,
+            wants_epsilon: model.is_epsilon(),
+        })
     }
 }
 
@@ -117,7 +123,7 @@ impl BotRunner for NativeBot {
                 })
             }
         };
-        let (action, meta) = local_reply(&local, self.seat);
+        let (action, meta) = local_reply(&local, self.seat, self.wants_epsilon);
         Ok(BotResponse { action, meta })
     }
 
@@ -150,8 +156,18 @@ fn is_decision_point(candidates: &[(BotAction, f32)]) -> bool {
     !matches!(candidates, [] | [(BotAction::Pass, _)])
 }
 
+/// The `meta.engine` label for a decision: `epsilon`, `forced`, `cnn` (the
+/// classic model was selected), or `cnn-fallback` (Epsilon-Prism was selected
+/// but is not installed or could not answer this step).
+fn engine_label(source: DecisionSource, wants_epsilon: bool) -> &'static str {
+    match source {
+        DecisionSource::Cnn if wants_epsilon => "cnn-fallback",
+        s => s.as_str(),
+    }
+}
+
 /// Build the reply pair (mjai action + HUD card) from the model's decision.
-fn local_reply(local: &Decision, seat: u8) -> (MjaiEvent, Option<Value>) {
+fn local_reply(local: &Decision, seat: u8, wants_epsilon: bool) -> (MjaiEvent, Option<Value>) {
     let mut meta = build_show_meta(&local.candidates);
     // Epsilon's per-action values ride along for the Game page's expected
     // rank points and per-move loss.
@@ -160,6 +176,14 @@ fn local_reply(local: &Decision, seat: u8) -> (MjaiEvent, Option<Value>) {
         if let Some(obj) = m.as_object_mut() {
             obj.insert("values".into(), values.clone());
         }
+    }
+    // Which policy answered this step, for the log (see `BotReaction::engine`).
+    let m = meta.get_or_insert_with(|| Value::Object(Default::default()));
+    if let Some(obj) = m.as_object_mut() {
+        obj.insert(
+            "engine".into(),
+            engine_label(local.source, wants_epsilon).into(),
+        );
     }
     (bot_action_to_mjai(local.action.clone(), seat), meta)
 }
@@ -575,6 +599,29 @@ mod tests {
     // ---------- live reconfiguration mid-game ----------
 
     // ---------- API-backed native bot: request shaping ----------
+
+    /// Every reply names the policy that answered it, for the log.
+    #[test]
+    fn reply_meta_names_the_engine() {
+        for (source, wants_epsilon, name) in [
+            (DecisionSource::Epsilon, true, "epsilon"),
+            (DecisionSource::Cnn, false, "cnn"),
+            (DecisionSource::Cnn, true, "cnn-fallback"),
+            (DecisionSource::Forced, true, "forced"),
+            (DecisionSource::Forced, false, "forced"),
+        ] {
+            let d = Decision {
+                action: BotAction::Pass,
+                candidates: vec![(BotAction::Pass, 1.0)],
+                logits: vec![],
+                forced: source == DecisionSource::Forced,
+                values: None,
+                source,
+            };
+            let (_, meta) = local_reply(&d, 0, wants_epsilon);
+            assert_eq!(meta.unwrap()["engine"], name);
+        }
+    }
 
     #[test]
     fn local_show_meta_lists_top_candidates_with_probs() {

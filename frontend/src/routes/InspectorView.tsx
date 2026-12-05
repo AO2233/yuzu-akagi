@@ -5,6 +5,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/utils'
 import { useInspectorStore } from '@/stores/inspectorStore'
 import { useInspectorStream } from '@/hooks/useInspectorStream'
 import type { InspectorEntry, InspectorKind } from '@/types'
@@ -373,9 +374,21 @@ function RowSummary({ entry }: { entry: InspectorEntry }) {
   }
   // bot_reaction
   const action = entry.action as { type: string; pai?: string }
+  const engine = entry.engine
   return (
     <span className="flex-1 break-all whitespace-pre-wrap">
       <span className="text-muted-foreground">{entry.bot} · actor={entry.actor_id}</span>
+      {engine && (
+        <Badge
+          variant="secondary"
+          className={cn(
+            'font-mono text-[10px] py-0 ml-2',
+            engine === 'cnn-fallback' && 'bg-amber-500/20 text-amber-700 dark:text-amber-300',
+          )}
+        >
+          {engine}
+        </Badge>
+      )}
       <Badge variant="outline" className="font-mono text-[10px] py-0 mx-2">
         {action.type}
       </Badge>
@@ -507,6 +520,7 @@ function DetailPanel({ entry }: { entry: InspectorEntry }) {
     <>
       <DetailRow label={t('inspector.detail_time')} value={new Date(entry.ts_ms).toISOString()} />
       <DetailRow label={t('inspector.detail_bot')} value={entry.bot} />
+      {entry.engine && <DetailRow label={t('inspector.detail_engine')} value={entry.engine} />}
       <DetailRow label={t('inspector.detail_actor')} value={`${entry.actor_id}`} />
       <DetailRow label={t('inspector.detail_reaction')} value={`${entry.reaction_ms} ms`} />
       <div>

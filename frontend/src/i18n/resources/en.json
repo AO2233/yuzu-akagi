@@ -208,6 +208,7 @@
     "detail_raw_hex": "Raw (hex)",
     "detail_event": "Event",
     "detail_bot": "Bot",
+    "detail_engine": "Engine",
     "detail_actor": "Actor",
     "detail_reaction": "Reaction time",
     "detail_trigger": "Trigger event",

@@ -208,6 +208,7 @@
     "detail_raw_hex": "原始內容(hex)",
     "detail_event": "事件",
     "detail_bot": "Bot",
+    "detail_engine": "引擎",
     "detail_actor": "玩家",
     "detail_reaction": "反應時間",
     "detail_trigger": "觸發事件",

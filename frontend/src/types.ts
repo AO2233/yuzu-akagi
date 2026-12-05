@@ -697,6 +697,8 @@ export type InspectorEntry =
       // fields land at the top level of the row alongside `kind` and
       // `ts_ms`.
       bot: string
+      /** Built-in bot only: `epsilon`, `cnn`, `cnn-fallback` or `forced`. */
+      engine?: string
       actor_id: number
       trigger: MjaiEvent
       action: MjaiEvent

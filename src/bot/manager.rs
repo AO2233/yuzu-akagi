@@ -116,6 +116,16 @@ pub struct BotManager {
     syncs_in_flight: Arc<Mutex<HashSet<String>>>,
 }
 
+/// Which policy answered a step: only the built-in bot reports one
+/// (`meta.engine`). Any other bot is taken at its name alone — a zip-installed
+/// bot's `meta` is its own and may say anything.
+fn engine_of(bot: &str, meta: Option<&serde_json::Value>) -> Option<String> {
+    if !crate::bot::native::is_native(bot) {
+        return None;
+    }
+    meta?.get("engine")?.as_str().map(str::to_owned)
+}
+
 /// Put Epsilon's rating on a response that has none of its own.
 fn attach_values(resp: &mut crate::bot::types::BotResponse, values: serde_json::Value) {
     let meta = resp
@@ -452,6 +462,18 @@ impl BotManager {
         }
 
         debug!(action = ?resp.action, meta = ?resp.meta, reaction_ms, "bot reacted");
+        // One line per step that acted, naming who answered it: the bot, and for
+        // the built-in one the policy (`epsilon` / `cnn` / `forced`).
+        let engine = engine_of(&self.active_name, resp.meta.as_ref());
+        if !matches!(resp.action, MjaiEvent::None) {
+            info!(
+                bot = %self.active_name,
+                engine = engine.as_deref().unwrap_or("-"),
+                reaction_ms,
+                "decided {}",
+                serde_json::to_string(&resp.action).unwrap_or_default()
+            );
+        }
         // Inspector record: pair the trigger event (the last item in the
         // batch is the one that crossed the decision-point threshold)
         // with the bot's response, plus reaction latency. `MjaiEvent::None`
@@ -464,6 +486,7 @@ impl BotManager {
                     ts_ms: Local::now().timestamp_millis(),
                     reaction: BotReaction {
                         bot: self.active_name.clone(),
+                        engine,
                         actor_id,
                         trigger,
                         action: resp.action.clone(),
@@ -843,6 +866,22 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::Arc;
     use tokio::sync::Mutex;
+
+    #[test]
+    fn engine_comes_from_the_built_in_bot_only() {
+        let meta = serde_json::json!({ "engine": "cnn" });
+        assert_eq!(
+            engine_of(crate::bot::native::NATIVE_4P, Some(&meta)).as_deref(),
+            Some("cnn")
+        );
+        assert_eq!(
+            engine_of(crate::bot::native::NATIVE_3P, Some(&meta)).as_deref(),
+            Some("cnn")
+        );
+        // A zip-installed bot that happens to put `engine` in its meta.
+        assert_eq!(engine_of("my-zip-bot", Some(&meta)), None);
+        assert_eq!(engine_of(crate::bot::native::NATIVE_4P, None), None);
+    }
 
     /// Records every `react` batch and replies with a scripted action.
     #[derive(Default)]

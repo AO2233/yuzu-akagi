@@ -66,6 +66,12 @@ pub struct ParsedFrame {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct BotReaction {
     pub bot: String,
+    /// The built-in bot's policy for this step: `epsilon`, `cnn` (classic
+    /// model), `cnn-fallback` (Epsilon selected but missing or unable to
+    /// answer) or `forced`. `None` for any other bot — a third-party bot's own
+    /// `meta` is never read for this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub engine: Option<String>,
     pub actor_id: u8,
     pub trigger: MjaiEvent,
     pub action: MjaiEvent,
@@ -361,6 +367,7 @@ mod tests {
             ts_ms: 7,
             reaction: BotReaction {
                 bot: "mortal".into(),
+                engine: None,
                 actor_id: 2,
                 trigger: MjaiEvent::Tsumo {
                     actor: 2,

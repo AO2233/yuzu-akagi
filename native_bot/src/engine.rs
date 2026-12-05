@@ -96,6 +96,8 @@ pub struct Decision {
     /// Epsilon-Prism's value for every legal action it ranked, when it made
     /// this decision (see [`crate::epsilon::values_json`]); `None` on the CNN.
     pub values: Option<serde_json::Value>,
+    /// Which policy produced `action`.
+    pub source: DecisionSource,
 }
 
 enum Backend {
@@ -122,6 +124,27 @@ pub struct Engine {
     /// Decisions Epsilon ranked / handed to the CNN (forced moves excluded;
     /// those are only rated).
     eps_stats: EpsilonStats,
+}
+
+/// Which policy made a [`Decision`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DecisionSource {
+    /// Epsilon-Prism ranked the legal set.
+    Epsilon,
+    /// The embedded CNN: Epsilon is not installed, or could not answer.
+    Cnn,
+    /// A single legal action; no policy was consulted.
+    Forced,
+}
+
+impl DecisionSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Epsilon => "epsilon",
+            Self::Cnn => "cnn",
+            Self::Forced => "forced",
+        }
+    }
 }
 
 /// How often [`Engine::with_epsilon`] actually got Epsilon's answer.
@@ -382,12 +405,20 @@ impl Engine {
         } else {
             None
         };
+        let source = if forced {
+            DecisionSource::Forced
+        } else if eps_used {
+            DecisionSource::Epsilon
+        } else {
+            DecisionSource::Cnn
+        };
         Ok(Some(Decision {
             action,
             candidates,
             logits,
             forced,
             values,
+            source,
         }))
     }
 
