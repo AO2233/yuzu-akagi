@@ -67,6 +67,22 @@ const SIZE_CTX: Record<MahgenKind, SizeCtx> = {
 
 const RIVER_FULL_ROW_W = 420
 
+// User "tile size" preference (Settings → Appearance), a multiplier on the
+// computed size of the dashboard tiles' glyphs. The 2D board (`board-*`) lays
+// its tiles out as fractions of the square and the overlay sizes off the
+// window height, so neither takes it: they already follow the size the user
+// drags them to.
+let tileScale = 1
+const UNSCALED: ReadonlySet<MahgenKind> = new Set<MahgenKind>([
+  'board-hand', 'board-river', 'board-meld', 'overlay-show',
+])
+
+export function setMahgenTileScale(v: number): void {
+  if (!Number.isFinite(v) || v <= 0 || v === tileScale) return
+  tileScale = v
+  scheduleResize()
+}
+
 type MahgenImg = HTMLImageElement & { _akagiOnLoad?: boolean }
 type MahgenEl = HTMLElement & { shadowRoot: ShadowRoot | null }
 
@@ -166,6 +182,17 @@ export function applyMahgenSize(el: MahgenEl): void {
     h = cfg.base * (cw / cfg.ref)
     h = Math.max(cfg.min, Math.min(cfg.max, h))
     w = aspectKnown ? (h * nw) / nh : cfg.base
+  }
+
+  if (tileScale !== 1 && !UNSCALED.has(entry.kind)) {
+    w *= tileScale
+    h *= tileScale
+    // 'fit' and 'river' already size the strip to the container's width;
+    // growing them past it would overflow the tile.
+    if ((cfg.mode === 'fit' || cfg.mode === 'river') && cw > 0 && w > cw) {
+      h *= cw / w
+      w = cw
+    }
   }
 
   el.style.width = `${w}px`

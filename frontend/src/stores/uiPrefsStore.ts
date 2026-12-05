@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { setMahgenTileScale } from '@/lib/mahgenRegistry'
 
 // Frontend-only UI preferences kept out of the Tauri-owned `AppConfig` since
 // they don't affect any backend behavior. Sidebar collapsed/hover state lives
@@ -20,6 +21,33 @@ export const SCALE_MIN = 0.7
 export const SCALE_MAX = 1.5
 export const SCALE_STEP = 0.05
 export const SCALE_DEFAULT = 1.0
+
+// Size of the tile glyphs on the game dashboard, as a multiplier on the size
+// each panel computes from its width (see `lib/mahgenRegistry.ts`).
+const TILE_SCALE_KEY = 'akagi.ui.tileScale'
+export const TILE_SCALE_MIN = 0.5
+export const TILE_SCALE_MAX = 1.5
+export const TILE_SCALE_STEP = 0.05
+export const TILE_SCALE_DEFAULT = 1.0
+
+function clampTileScale(v: number): number {
+  if (!Number.isFinite(v)) return TILE_SCALE_DEFAULT
+  return Math.min(TILE_SCALE_MAX, Math.max(TILE_SCALE_MIN, v))
+}
+
+function loadTileScale(): number {
+  if (typeof localStorage === 'undefined') return TILE_SCALE_DEFAULT
+  try {
+    const raw = localStorage.getItem(TILE_SCALE_KEY)
+    if (!raw) return TILE_SCALE_DEFAULT
+    return clampTileScale(parseFloat(raw))
+  } catch {
+    return TILE_SCALE_DEFAULT
+  }
+}
+
+const initialTileScale = loadTileScale()
+setMahgenTileScale(initialTileScale)
 
 function clampScale(v: number): number {
   if (!Number.isFinite(v)) return SCALE_DEFAULT
@@ -58,6 +86,8 @@ type UiPrefsStore = {
   scale: number
   setScale: (v: number) => void
   resetScale: () => void
+  tileScale: number
+  setTileScale: (v: number) => void
   /** Whether the dashboard onboarding hint has been dismissed at least once. */
   dashboardOnboarded: boolean
   markDashboardOnboarded: () => void
@@ -84,6 +114,17 @@ export const useUiPrefsStore = create<UiPrefsStore>((set) => ({
       /* quota — ignore */
     }
     set({ scale: SCALE_DEFAULT })
+  },
+  tileScale: initialTileScale,
+  setTileScale: (v) => {
+    const tileScale = clampTileScale(v)
+    try {
+      localStorage.setItem(TILE_SCALE_KEY, String(tileScale))
+    } catch {
+      /* quota — ignore */
+    }
+    setMahgenTileScale(tileScale)
+    set({ tileScale })
   },
   dashboardOnboarded: loadFlag(ONBOARDED_KEY),
   markDashboardOnboarded: () => {

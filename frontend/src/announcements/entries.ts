@@ -3,21 +3,16 @@ import {
   AppWindow,
   Bot,
   Brain,
-  CloudCog,
-  CreditCard,
-  Download,
   Gamepad2,
   MousePointer2,
   Package,
   RefreshCw,
-  SearchCheck,
   SlidersHorizontal,
   Zap,
 } from 'lucide-react'
 
 import { AKAGIMS_DOWNLOAD_URL } from '@/lib/external'
 import akagimsScreenshot from '@/assets/akagims-fullauto.jpg'
-import mjotlogodarkbg from '@/assets/mjot-logo-dark-bg.png'
 
 /** One feature highlight inside an announcement's expanded view. */
 export type AnnouncementFeature = {
@@ -59,6 +54,8 @@ export type AnnouncementEntry = {
  * it — the release tagging script refuses to tag a version that has no
  * committed entry here. See README.md in this directory for the workflow.
  */
+// jangAI build: v3.5.0 (MJOT in-app purchase), v3.6.0's update-source item
+// and v3.7.0's review item are dropped — those features are hidden here.
 export const ANNOUNCEMENTS: AnnouncementEntry[] = [
   {
     id: 'v3_9_1',
@@ -94,7 +91,6 @@ export const ANNOUNCEMENTS: AnnouncementEntry[] = [
     version: '3.7.0',
     features: [
       { icon: Bot, key: 'rc_autoplay' },
-      { icon: SearchCheck, key: 'review' },
     ],
   },
   {
@@ -103,17 +99,6 @@ export const ANNOUNCEMENTS: AnnouncementEntry[] = [
     version: '3.6.0',
     features: [
       { icon: Bot, key: 'tenhou_autoplay' },
-      { icon: Download, key: 'update_source' },
-    ],
-  },
-  {
-    id: 'v3_5_0',
-    date: '2026-08-12',
-    version: '3.5.0',
-    image: mjotlogodarkbg,
-    features: [
-      { icon: CreditCard, key: 'checkout' },
-      { icon: CloudCog, key: 'health' },
     ],
   },
   {

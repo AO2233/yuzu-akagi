@@ -3,26 +3,16 @@
 // Setup wizard. The choice is `bot.native_model` and applies from the next
 // game (the backend reads it at each `start_game`).
 
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { invoke } from '@/lib/tauri'
 import { toast } from '@/components/ui/sonner'
 import { useConfigStore } from '@/stores/configStore'
+import { isNativeBot } from '@/lib/nativeBots'
+import { useEpsilonStatus } from '@/lib/nativeModel'
 import type { NativeModel } from '@/types'
-
-type Status = { epsilon_4p: boolean; epsilon_3p: boolean; epsilon_device?: 'gpu' | 'cpu' | null }
-
-function useEpsilonStatus(): Status | null {
-  const [status, setStatus] = useState<Status | null>(null)
-  useEffect(() => {
-    invoke<Status>('native_model_status')
-      .then(setStatus)
-      .catch(() => setStatus({ epsilon_4p: false, epsilon_3p: false }))
-  }, [])
-  return status
-}
 
 /** The two choices as selectable rows. Controlled: `value` / `onChange`. */
 export function NativeModelOptions({
@@ -111,6 +101,11 @@ export function NativeModelSettings() {
 
   if (!config) return null
   const value: NativeModel = config.bot.native_model ?? 'epsilon'
+  // The model only matters for a mode whose active bot is the built-in one.
+  const unused = [
+    isNativeBot(config.bot.active_4p) ? null : '4P',
+    isNativeBot(config.bot.active_3p) ? null : '3P',
+  ].filter((m): m is string => m !== null)
 
   const choose = async (next: NativeModel) => {
     if (next === value || saving) return
@@ -134,6 +129,13 @@ export function NativeModelSettings() {
       </CardHeader>
       <CardContent className="grid gap-3">
         <p className="text-sm text-muted-foreground">{t('bots.model.desc')}</p>
+        {unused.length > 0 && (
+          <p className="text-xs text-amber-600 dark:text-amber-400">
+            {unused.length === 2
+              ? t('bots.model.unused_all')
+              : t('bots.model.unused_mode', { mode: unused[0] })}
+          </p>
+        )}
         <NativeModelOptions value={value} onChange={choose} disabled={saving} />
       </CardContent>
     </Card>

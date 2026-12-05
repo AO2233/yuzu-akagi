@@ -73,7 +73,13 @@ export function GameList({
   const config = useConfigStore((s) => s.config)
   const api = config?.bot.api
   const proxy = api?.proxy_enabled ? api.proxy.trim() : ''
-  const keyStatus = useKeyStatus(api?.base_url ?? '', proxy, api?.key ?? '')
+  // Only the (hidden) review feature reads the key status; with it off, an
+  // empty key keeps the hook from querying the cloud server.
+  const keyStatus = useKeyStatus(
+    REVIEW_ENABLED ? (api?.base_url ?? '') : '',
+    proxy,
+    REVIEW_ENABLED ? (api?.key ?? '') : '',
+  )
 
   // The status badges join the per-key gameMap against the live share list;
   // hydrate the store's namespace and fetch the list once when the History

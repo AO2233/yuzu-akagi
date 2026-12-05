@@ -184,6 +184,7 @@ pub fn load_config(cli_path: Option<&Path>) -> (AppConfig, PathBuf) {
     };
     // Migrate legacy `[bot] active = "..."` into `active_4p` once.
     cfg.bot.migrate_legacy_active();
+    cfg.bot.disable_hidden_cloud();
     // Pre-existing configs (created before the first-run wizard landed)
     // shouldn't be hijacked into the wizard. Detect by presence of any
     // non-default field that the user must have written deliberately.
@@ -258,6 +259,25 @@ mod tests {
     /// an easy way to get "table before value" ordering wrong. Pure string
     /// round-trip, no network: every value is a placeholder (loopback URL,
     /// fake key, made-up model ids).
+    /// jangAI build: a stored cloud opt-in from an upstream install is dropped
+    /// on load — there is no UI left to turn it off.
+    #[test]
+    fn load_turns_hidden_cloud_inference_off() {
+        let dir = std::env::temp_dir().join(format!("akagi-cloud-off-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let mut cfg = AppConfig::default();
+        cfg.bot.api.enabled = true;
+        cfg.bot.api.key = "test-key-not-real".into();
+        std::fs::write(&path, toml::to_string_pretty(&cfg).unwrap()).unwrap();
+
+        let (loaded, _) = load_config(Some(&path));
+        assert_eq!(loaded.bot.api.enabled, bot::CLOUD_INFERENCE_ENABLED);
+        assert_eq!(loaded.bot.api.key, "test-key-not-real");
+
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
     #[test]
     fn bot_api_section_round_trips_through_toml() {
         let mut cfg = AppConfig::default();

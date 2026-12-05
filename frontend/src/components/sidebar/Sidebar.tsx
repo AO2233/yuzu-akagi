@@ -1,3 +1,4 @@
+import { SELF_UPDATE_ENABLED } from '@/lib/features'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
@@ -36,7 +37,7 @@ export function Sidebar() {
   // on pushes a new history entry without changing the path, and the drawer
   // still has to get out of the way.
   const { key: locationKey } = useLocation()
-  const hasUpdate = useUpdaterStore(selectHasNotifiableUpdate)
+  const hasUpdate = useUpdaterStore(selectHasNotifiableUpdate) && SELF_UPDATE_ENABLED
   const openUpdateDialog = useUpdaterStore((s) => s.openDialog)
   const [version, setVersion] = useState(VERSION_FALLBACK)
   useEffect(() => {

@@ -11,7 +11,8 @@ import {
   TONE_DOT,
   type IndicatorTone,
 } from '@/lib/statusIndicators'
-import { NATIVE_3P, NATIVE_4P } from '@/lib/nativeBots'
+import { isNativeBot } from '@/lib/nativeBots'
+import { chosenModel, effectiveModel, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
 
 function IndicatorDot({
   tone,
@@ -61,21 +62,36 @@ export function Statusbar() {
           ? bot.bot
           : undefined
 
-  // "Using online API" = a native bot is active AND the cloud API is fully
-  // configured (enabled + URL + key). Config-derived so it reflects intent even
-  // between games; health (degraded) comes from the live backend notifications.
-  const api = config?.bot.api
-  const nativeActive =
-    config?.bot.active_4p === NATIVE_4P ||
-    config?.bot.active_4p === NATIVE_3P ||
-    config?.bot.active_3p === NATIVE_4P ||
-    config?.bot.active_3p === NATIVE_3P
-  // The cloud API is not surfaced in the UI; the status bar names the
-  // built-in bot's model instead.
-  void api
+  // The built-in bot's model, for each mode it is active in. Epsilon-Prism
+  // chosen but not installed for a mode means that mode plays the original
+  // model — say so rather than claim Epsilon.
   void degraded
   void apiError
-  const usingEpsilon = nativeActive && (config?.bot.native_model ?? 'epsilon') === 'epsilon'
+  const epsilon = useEpsilonStatus()
+  const chosen = chosenModel(config)
+  const nativeModes: Mode[] = []
+  if (isNativeBot(config?.bot.active_4p ?? '')) nativeModes.push('4p')
+  if (isNativeBot(config?.bot.active_3p ?? '')) nativeModes.push('3p')
+  const effective = nativeModes.map((m) => ({ m, e: effectiveModel(chosen, epsilon, m) }))
+  const fallback = effective.filter((x) => x.e === 'fallback').map((x) => x.m.toUpperCase())
+  const model: { tone: IndicatorTone; label: string; title?: string } | null =
+    effective.length === 0
+      ? null
+      : chosen === 'classic'
+        ? { tone: 'off', label: t('bots.model.classic_short') }
+        : fallback.length === effective.length
+          ? {
+              tone: 'pending',
+              label: t('bots.model.classic_short'),
+              title: t('bots.model.not_installed'),
+            }
+          : fallback.length > 0
+            ? {
+                tone: 'pending',
+                label: t('bots.model.epsilon_short'),
+                title: t('bots.model.fallback_modes', { modes: fallback.join(', ') }),
+              }
+            : { tone: 'live', label: t('bots.model.epsilon_short') }
 
   return (
     <footer className="flex items-center justify-between border-t border-border px-4 py-1.5 text-xs text-muted-foreground bg-muted/30">
@@ -85,9 +101,7 @@ export function Statusbar() {
         title={captureTitle}
       />
       <span className="flex items-center gap-3">
-        {usingEpsilon && (
-          <IndicatorDot tone="live" label={t('bots.model.epsilon_short')} />
-        )}
+        {model && <IndicatorDot tone={model.tone} label={model.label} title={model.title} />}
         <IndicatorDot
           tone={botT}
           label={t(BOT_LABEL[bot.state])}

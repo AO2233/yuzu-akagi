@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { SELF_UPDATE_ENABLED, CLOUD_ENABLED } from '@/lib/features'
 import { Link, useBlocker } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { getVersion } from '@tauri-apps/api/app'
@@ -34,6 +35,10 @@ import { useMouseCalibrationStore } from '@/stores/mouseCalibrationStore'
 import { DEFAULT_MOUSE_PROFILE, autoplayBlock, formatGames } from '@/lib/mouseCalibration'
 import { selectHasNotifiableUpdate, useUpdaterStore } from '@/stores/updaterStore'
 import {
+  TILE_SCALE_DEFAULT,
+  TILE_SCALE_MAX,
+  TILE_SCALE_MIN,
+  TILE_SCALE_STEP,
   SCALE_DEFAULT,
   SCALE_MAX,
   SCALE_MIN,
@@ -204,6 +209,8 @@ export function Settings() {
               </SelectContent>
             </Select>
           </Field>
+          {/* Developer mode only unlocks the cloud server URL field. */}
+          {CLOUD_ENABLED && (
           <div className="grid gap-1.5">
             <Toggle
               label={t('settings.developer_mode')}
@@ -216,6 +223,7 @@ export function Settings() {
               {t('settings.developer_mode_hint')}
             </span>
           </div>
+          )}
         </CardContent>
       </Card>
 
@@ -297,7 +305,7 @@ export function Settings() {
 
       <NetworkCard draft={draft} setDraft={setDraft} />
 
-      <UpdatesCard />
+      {SELF_UPDATE_ENABLED ? <UpdatesCard /> : <AboutCard />}
 
       <Dialog
         open={blocker.state === 'blocked'}
@@ -544,6 +552,7 @@ function AppearanceCard() {
         </Field>
         {palette === 'custom' && <CustomEditor />}
         <UiScaleField />
+        <TileScaleField />
         <SidebarHoverField />
       </CardContent>
     </Card>
@@ -764,6 +773,45 @@ function SidebarHoverField() {
       />
       <span className="text-xs text-muted-foreground">
         {t('settings.appearance_sidebar_hint')}
+      </span>
+    </div>
+  )
+}
+
+/** Size of the tile glyphs on the game dashboard (`lib/mahgenRegistry.ts`). */
+function TileScaleField() {
+  const { t } = useTranslation()
+  const scale = useUiPrefsStore((s) => s.tileScale)
+  const setScale = useUiPrefsStore((s) => s.setTileScale)
+  const pct = Math.round(scale * 100)
+  return (
+    <div className="grid gap-1.5">
+      <div className="flex items-center justify-between">
+        <Label>{t('settings.tile_scale')}</Label>
+        <div className="flex items-center gap-2">
+          <span className="font-mono text-sm tabular-nums w-12 text-right">{pct}%</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setScale(TILE_SCALE_DEFAULT)}
+            disabled={scale === TILE_SCALE_DEFAULT}
+          >
+            {t('common.reset')}
+          </Button>
+        </div>
+      </div>
+      <input
+        type="range"
+        min={TILE_SCALE_MIN}
+        max={TILE_SCALE_MAX}
+        step={TILE_SCALE_STEP}
+        value={scale}
+        onChange={(e) => setScale(parseFloat(e.target.value))}
+        className="w-full accent-primary"
+        aria-label={t('settings.tile_scale')}
+      />
+      <span className="text-xs text-muted-foreground">
+        {t('settings.tile_scale_hint')}
       </span>
     </div>
   )
@@ -1623,6 +1671,40 @@ function CftPanel({
         </ul>
       )}
     </div>
+  )
+}
+
+/** Stands in for the updates card while self-update is off: the version and
+ *  the announcements history, without check / auto-check / skip controls that
+ *  can never find anything. */
+function AboutCard() {
+  const { t } = useTranslation()
+  const [currentVersion, setCurrentVersion] = useState('—')
+  useEffect(() => {
+    if (!HAS_TAURI) return
+    getVersion().then(setCurrentVersion).catch(() => {})
+  }, [])
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('settings.about_title')}</CardTitle>
+      </CardHeader>
+      <CardContent className="grid gap-4">
+        <Field label={t('updates.settings.current')}>
+          <span className="font-mono">v{currentVersion}</span>
+        </Field>
+        <span className="text-xs text-muted-foreground">{t('settings.about_no_update')}</span>
+        <div className="flex items-center justify-end">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => useAnnouncementStore.getState().openHistory()}
+          >
+            {t('announcements.dialog.settings_button')}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
   )
 }
 

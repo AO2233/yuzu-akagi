@@ -546,7 +546,11 @@
     "overlay_top_n": "显示几个建议",
     "overlay_opacity": "不透明度",
     "overlay_always_on_top": "保持在其他窗口之上",
-    "overlay_always_on_top_hint": "如果想把悬浮窗放到第二个显示器，可以关掉这个选项。另请注意：游戏若使用“独占全屏”，会盖住所有置顶窗口，请改用无边框或窗口模式。"
+    "overlay_always_on_top_hint": "如果想把悬浮窗放到第二个显示器，可以关掉这个选项。另请注意：游戏若使用“独占全屏”，会盖住所有置顶窗口，请改用无边框或窗口模式。",
+    "tile_scale": "牌面大小",
+    "tile_scale_hint": "对局界面中牌图的大小。2D 牌桌和悬浮窗按各自的窗口大小缩放，不受此设置影响。",
+    "about_title": "关于",
+    "about_no_update": "此版本不会从上游 Akagi 自动更新（否则会覆盖 Epsilon-Prism 集成）。"
   },
   "setup": {
     "title": "Akagi 设置",
@@ -790,7 +794,12 @@
       "not_installed": "未找到 Epsilon 运行时（runtime/epsilon），将使用默认模型。",
       "saved": "模型已保存",
       "next_game": "从下一局开始生效。",
-      "save_failed": "模型保存失败"
+      "save_failed": "模型保存失败",
+      "classic_short": "默认模型",
+      "classic_fallback": "默认模型（Epsilon 未安装）",
+      "fallback_modes": "{{modes}} 未安装 Epsilon-Prism，该模式使用默认模型。",
+      "unused_all": "目前四麻、三麻都没有使用内建 Bot，此设置不会生效。请在下方表格为 4P / 3P 启用 Akagi 内建。",
+      "unused_mode": "{{mode}} 目前使用其他 Bot；此设置只作用于使用 Akagi 内建的模式。"
     }
   },
   "overview": {
@@ -1010,26 +1019,14 @@
         "delay_settings_desc": "自动打牌设置里的各项延迟改成双端滑杆,设置最小值和最大值。"
       },
       "v3_7_0": {
-        "title": "麻雀一番街自动打牌,对局复盘(Beta)",
+        "title": "麻雀一番街自动打牌",
         "rc_autoplay_title": "麻雀一番街自动打牌",
-        "rc_autoplay_desc": "让 Akagi 在麻雀一番街自动帮你出牌、鸣牌与立直,全程免动手,四麻与三麻均支持。",
-        "review_title": "对局复盘(Beta)",
-        "review_desc": "将历史记录中的对局提交给 AI 进行整场复盘,在 MJOT 查看器中查看每一手与 AI 选择的一致程度,并可生成链接分享结果。"
+        "rc_autoplay_desc": "让 Akagi 在麻雀一番街自动帮你出牌、鸣牌与立直,全程免动手,四麻与三麻均支持。"
       },
       "v3_6_0": {
-        "title": "天凤自动打牌,更新来源可选择",
+        "title": "天凤自动打牌",
         "tenhou_autoplay_title": "天凤自动打牌",
-        "tenhou_autoplay_desc": "让 Akagi 在天凤自动帮你出牌、鸣牌与立直,全程免动手。",
-        "update_source_title": "更新来源可选择",
-        "update_source_desc": "自动更新现在可以选择下载来源,并提供镜像选项,在 GitHub 较慢的地区也能更快、更稳定地更新。"
-      },
-      "v3_5_0": {
-        "title": "内购更新:支持支付宝、Apple Pay、Google Pay",
-        "image_alt": "MJOT 云端 AI 标识",
-        "checkout_title": "应用内购买",
-        "checkout_desc": "无需离开应用即可购买或续期 MJOT 时长——支持支付宝、银行卡、Apple Pay和Google Pay。",
-        "health_title": "更聪明的续期与健康检查",
-        "health_desc": "续期默认累加到当前密钥上,服务健康检查现在会报告队列深度和降级状态。"
+        "tenhou_autoplay_desc": "让 Akagi 在天凤自动帮你出牌、鸣牌与立直,全程免动手。"
       },
       "akagims": {
         "title": "AkagiMS 登场:专为雀魂打造的独立应用",

@@ -1,3 +1,4 @@
+import { SELF_UPDATE_ENABLED } from '@/lib/features'
 import { useEffect } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import { Sidebar } from '@/components/sidebar/Sidebar'
@@ -63,7 +64,7 @@ export default function App() {
         <Statusbar />
       </main>
       <Toaster />
-      <UpdateNotifier />
+      {SELF_UPDATE_ENABLED && <UpdateNotifier />}
       <AnnouncementsDialog />
       <DelayScriptUpdateDialog />
       <MouseCalibrationPrompt />

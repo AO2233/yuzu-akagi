@@ -39,6 +39,7 @@ import { ManifestField } from '@/components/ManifestField'
 import { NativeModelSettings } from '@/components/NativeModelPicker'
 import { persistApiConfig } from '@/lib/nativeApi'
 import { NATIVE_3P, NATIVE_4P, isNativeBot } from '@/lib/nativeBots'
+import { EPSILON_VERSION, chosenModel, effectiveModel, useEpsilonStatus, type Mode } from '@/lib/nativeModel'
 
 // The built-in bots have no directory, no manifest, and nothing to
 // install/configure/delete; names and the `isNativeBot` predicate come from
@@ -52,6 +53,7 @@ export function Bots() {
   const list = useBotStore((s) => s.list)
   const setList = useBotStore((s) => s.setList)
   const config = useConfigStore((s) => s.config)
+  const epsilon = useEpsilonStatus()
   const setConfig = useConfigStore((s) => s.setConfig)
   const [loading, setLoading] = useState(false)
   const [editing, setEditing] = useState<string | null>(null)
@@ -157,6 +159,20 @@ export function Bots() {
     return modes.includes(mode)
   }
 
+  // The built-in bot's rows name the model that mode actually plays.
+  function nativeModel(bot: BotInfo): { model: string; version: string } {
+    const mode = nativeModes(bot.name)[0] as Mode
+    const eff = effectiveModel(chosenModel(config), epsilon, mode)
+    if (eff === 'epsilon') {
+      const device = epsilon?.epsilon_device ? ` · ${epsilon.epsilon_device.toUpperCase()}` : ''
+      return { model: `${t('bots.model.epsilon_short')}${device}`, version: EPSILON_VERSION[mode] }
+    }
+    return {
+      model: eff === 'fallback' ? t('bots.model.classic_fallback') : t('bots.model.classic_short'),
+      version: t('bots.native_version'),
+    }
+  }
+
   // Friendly label for the built-in bots (they have no manifest `display`).
   function botLabel(bot: BotInfo): string {
     if (bot.name === NATIVE_4P) return t('bots.native_4p')
@@ -209,13 +225,15 @@ export function Bots() {
                 <TableCell>
                   <div className="flex flex-col">
                     <span className="font-medium">{botLabel(bot)}</span>
-                    <span className="text-xs text-muted-foreground font-mono">
-                      {isNativeBot(bot.name) ? t('bots.native_builtin') : bot.dir}
-                    </span>
+                    {isNativeBot(bot.name) ? (
+                      <span className="text-xs text-muted-foreground">{nativeModel(bot).model}</span>
+                    ) : (
+                      <span className="text-xs text-muted-foreground font-mono">{bot.dir}</span>
+                    )}
                   </div>
                 </TableCell>
                 <TableCell className="font-mono text-xs">
-                  {isNativeBot(bot.name) ? t('bots.native_version') : (bot.manifest?.bot.version ?? '—')}
+                  {isNativeBot(bot.name) ? nativeModel(bot).version : (bot.manifest?.bot.version ?? '—')}
                 </TableCell>
                 <TableCell>{bot.manifest ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : '—'}</TableCell>
                 <TableCell>
@@ -241,7 +259,7 @@ export function Bots() {
                 </TableCell>
                 <TableCell className="text-right">
                   {isNativeBot(bot.name) ? (
-                    <span className="text-xs text-muted-foreground">{t('bots.native_builtin')}</span>
+                    <span className="text-xs text-muted-foreground">—</span>
                   ) : (
                   <div className="flex items-center justify-end gap-1">
                     {bot.has_pyproject && !bot.env_ready && (

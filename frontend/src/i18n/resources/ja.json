@@ -546,7 +546,11 @@
     "overlay_top_n": "表示する候補数",
     "overlay_opacity": "不透明度",
     "overlay_always_on_top": "常に最前面に表示",
-    "overlay_always_on_top_hint": "サブモニターに置く場合はオフにしてください。なお、ゲームが排他的フルスクリーンの場合は最前面ウィンドウがすべて隠れるため、ボーダーレスまたはウィンドウモードをご利用ください。"
+    "overlay_always_on_top_hint": "サブモニターに置く場合はオフにしてください。なお、ゲームが排他的フルスクリーンの場合は最前面ウィンドウがすべて隠れるため、ボーダーレスまたはウィンドウモードをご利用ください。",
+    "tile_scale": "牌のサイズ",
+    "tile_scale_hint": "対局画面の牌画像の大きさ。2D 卓とオーバーレイはそれぞれのウィンドウサイズに従います。",
+    "about_title": "このアプリについて",
+    "about_no_update": "このビルドは上流 Akagi のリリースから自動更新しません（Epsilon-Prism 連携が上書きされるため）。"
   },
   "setup": {
     "title": "Akagi セットアップ",
@@ -790,7 +794,12 @@
       "not_installed": "Epsilon のランタイム（runtime/epsilon）が見つかりません。既定モデルを使います。",
       "saved": "モデルを保存しました",
       "next_game": "次の対局から有効です。",
-      "save_failed": "モデルを保存できませんでした"
+      "save_failed": "モデルを保存できませんでした",
+      "classic_short": "デフォルトモデル",
+      "classic_fallback": "デフォルトモデル（Epsilon 未インストール）",
+      "fallback_modes": "{{modes}} の Epsilon-Prism がインストールされていないため、デフォルトモデルを使用します。",
+      "unused_all": "現在どのモードも内蔵 Bot を使っていないため、この設定は効きません。下の表で Akagi 内蔵を 4P / 3P に有効にしてください。",
+      "unused_mode": "{{mode}} は現在別の Bot を使用中です。この設定は Akagi 内蔵を使うモードにのみ効きます。"
     }
   },
   "overview": {
@@ -1010,26 +1019,14 @@
         "delay_settings_desc": "自動打牌設定の各遅延は、最小値と最大値を指定する2つのつまみのスライダーになりました。"
       },
       "v3_7_0": {
-        "title": "麻雀一番街の自動打牌と、対局検討（ベータ）",
+        "title": "麻雀一番街の自動打牌",
         "rc_autoplay_title": "麻雀一番街の自動打牌",
-        "rc_autoplay_desc": "麻雀一番街での打牌・鳴き・立直を Akagi が自動で行います。四麻・三麻の両方に対応します。",
-        "review_title": "対局検討（ベータ）",
-        "review_desc": "記録した対局を AI に丸ごと検討させ、AI の選択と一致した打牌・逸れた打牌を MJOT ビューアで確認できます。結果はリンクで共有できます。"
+        "rc_autoplay_desc": "麻雀一番街での打牌・鳴き・立直を Akagi が自動で行います。四麻・三麻の両方に対応します。"
       },
       "v3_6_0": {
-        "title": "天鳳の自動打牌と、アップデート取得元の選択",
+        "title": "天鳳の自動打牌",
         "tenhou_autoplay_title": "天鳳の自動打牌",
-        "tenhou_autoplay_desc": "天鳳での打牌・鳴き・立直を Akagi が自動で行います。手を離していても対局が進みます。",
-        "update_source_title": "アップデート取得元の選択",
-        "update_source_desc": "自動アップデートのダウンロード元を選べるようになりました。GitHub が遅い地域向けのミラーも利用でき、より速く安定して更新できます。"
-      },
-      "v3_5_0": {
-        "title": "アプリ内購入:Alipay・Apple Pay・Google Pay 対応",
-        "image_alt": "MJOT クラウド AI のロゴ",
-        "checkout_title": "アプリ内購入",
-        "checkout_desc": "アプリ内で MJOT の利用時間を購入・延長できます。カード / Google Pay / Apple Pay / Alipay に対応します。",
-        "health_title": "更新とヘルスチェックの改善",
-        "health_desc": "延長は既定で現在のキーに加算され、ヘルスチェックはキュー状況や性能低下を報告するようになりました。"
+        "tenhou_autoplay_desc": "天鳳での打牌・鳴き・立直を Akagi が自動で行います。手を離していても対局が進みます。"
       },
       "akagims": {
         "title": "AkagiMS 登場:雀魂専用のスタンドアロンアプリ",

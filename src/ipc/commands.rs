@@ -84,10 +84,11 @@ pub async fn get_config(state: State<'_, AppState>) -> CmdResult<AppConfig> {
 /// stop it).
 #[tauri::command]
 pub async fn update_config(
-    new_config: AppConfig,
+    mut new_config: AppConfig,
     app: AppHandle,
     state: State<'_, AppState>,
 ) -> CmdResult<()> {
+    new_config.bot.disable_hidden_cloud();
     persist_config(&new_config, &state.config_path).map_err(|e| e.to_string())?;
 
     // Snapshot the *previous* capture-relevant fields before we overwrite,

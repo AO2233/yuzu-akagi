@@ -546,7 +546,11 @@
     "overlay_top_n": "Suggestions shown",
     "overlay_opacity": "Opacity",
     "overlay_always_on_top": "Keep above other windows",
-    "overlay_always_on_top_hint": "Turn this off to park the overlay on a second monitor. Note that a game running in exclusive fullscreen draws over every always-on-top window — use borderless or windowed mode."
+    "overlay_always_on_top_hint": "Turn this off to park the overlay on a second monitor. Note that a game running in exclusive fullscreen draws over every always-on-top window — use borderless or windowed mode.",
+    "tile_scale": "Tile size",
+    "tile_scale_hint": "Size of the tile images on the game dashboard. The 2D table and the overlay follow their own size instead.",
+    "about_title": "About",
+    "about_no_update": "This build does not update itself from upstream Akagi releases (they would replace the Epsilon-Prism integration)."
   },
   "setup": {
     "title": "Akagi Setup",
@@ -790,7 +794,12 @@
       "not_installed": "Epsilon runtime not found (runtime/epsilon). The default model will be used.",
       "saved": "Model saved",
       "next_game": "Applies from the next game.",
-      "save_failed": "Could not save the model"
+      "save_failed": "Could not save the model",
+      "classic_short": "Original model",
+      "classic_fallback": "Original model (Epsilon not installed)",
+      "fallback_modes": "Epsilon-Prism is not installed for {{modes}}; that mode plays the original model.",
+      "unused_all": "Neither mode uses the built-in bot right now, so this setting has no effect. Enable Akagi built-in for 4P / 3P in the table below.",
+      "unused_mode": "{{mode}} uses another bot right now; this setting only affects the modes that use Akagi built-in."
     }
   },
   "overview": {
@@ -1010,26 +1019,14 @@
         "delay_settings_desc": "Each autoplay delay setting is now a two-handle slider that sets a minimum and a maximum."
       },
       "v3_7_0": {
-        "title": "Riichi City autoplay & whole-game review (Beta)",
+        "title": "Riichi City autoplay",
         "rc_autoplay_title": "Riichi City autoplay",
-        "rc_autoplay_desc": "Let Akagi play your turns on Riichi City automatically — discards, calls and riichi, all hands-free. Works in both four-player and three-player games.",
-        "review_title": "Whole-game review (Beta)",
-        "review_desc": "Submit any recorded game for a full AI review and see where your play matched — or missed — the AI's choice in the MJOT viewer, with a shareable result link."
+        "rc_autoplay_desc": "Let Akagi play your turns on Riichi City automatically — discards, calls and riichi, all hands-free. Works in both four-player and three-player games."
       },
       "v3_6_0": {
-        "title": "Tenhou autoplay & selectable update sources",
+        "title": "Tenhou autoplay",
         "tenhou_autoplay_title": "Tenhou autoplay",
-        "tenhou_autoplay_desc": "Let Akagi play your turns on Tenhou automatically — discards, calls and riichi, all hands-free.",
-        "update_source_title": "Choose your update source",
-        "update_source_desc": "The auto-updater now lets you pick where downloads come from, with a mirror option for faster, more reliable updates where GitHub is slow."
-      },
-      "v3_5_0": {
-        "title": "In-app purchases: Alipay, Apple Pay, Google Pay",
-        "image_alt": "The MJOT cloud AI logo",
-        "checkout_title": "In-app checkout",
-        "checkout_desc": "Buy or renew MJOT time without leaving the app — card, Google Pay, Apple Pay and Alipay.",
-        "health_title": "Smarter renewals & health checks",
-        "health_desc": "Renewals extend your current key by default, and the service health check now reports queue depth and degraded states."
+        "tenhou_autoplay_desc": "Let Akagi play your turns on Tenhou automatically — discards, calls and riichi, all hands-free."
       },
       "akagims": {
         "title": "AkagiMS: a standalone app built for Mahjong Soul",
