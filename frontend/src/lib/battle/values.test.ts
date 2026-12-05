@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { bestValue, valueOfMove, valuesOf, type EpsValues } from './values'
+import { bestCand, moveOf, valuesOf, type EpsValues, type PlayedMove } from './values'
+
+const valueOfMove = (v: EpsValues, p: PlayedMove) => moveOf(v, p)?.v ?? null
 
 const vals: EpsValues = {
   greedy: 0,
@@ -20,7 +22,7 @@ describe('values', () => {
     expect(valuesOf({ type: 'none', meta: { values: { greedy: 0, cands: [{ type: 'none', p: 1, v: null }] } } } as never)).toBeNull()
   })
 
-  it('best value is the max', () => expect(bestValue(vals)).toBe(0.1))
+  it('best value is the max', () => expect(bestCand(vals)?.v).toBe(0.1))
 
   it('matches a red five exactly, a plain five to its own option', () => {
     expect(valueOfMove(vals, { type: 'dahai', pai: '5mr' })).toBe(0.1)

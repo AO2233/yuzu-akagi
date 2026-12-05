@@ -7,11 +7,7 @@ name: CI
 #
 # The macOS/Windows check exists because Linux alone is not enough to prove the
 # code compiles: an API can be `cfg`'d out on another platform and still build
-# clean here. That is not hypothetical — `WebviewWindowBuilder::transparent` is
-# gated behind Tauri's `macos-private-api` feature on macOS, so the overlay
-# window compiled fine on Linux, passed every PR, and only blew up when the
-# v3.3.2 tag reached release.yml, which is the first thing that ever compiles
-# for macOS.
+# clean here.
 
 on:
   pull_request:

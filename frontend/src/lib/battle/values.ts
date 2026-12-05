@@ -47,21 +47,11 @@ export function bestCand(vals: EpsValues): EpsCand | null {
   return best
 }
 
-/** The best value on offer: our expected rank points with best play. */
-export function bestValue(vals: EpsValues): number | null {
-  return bestCand(vals)?.v ?? null
-}
-
 const plain = (p?: string) => (p ? p.replace(/r$/, '') : p)
 const kinds = (cs?: string[]) => (cs ?? []).map((c) => plain(c)).sort().join(',')
 
 /** A move as the table saw it (the shape `track.ts` records). */
 export type PlayedMove = { type: string; pai?: string; consumed?: string[] } | null
-
-/** The value of the move we played; null when it can't be matched (see {@link moveOf}). */
-export function valueOfMove(vals: EpsValues, played: PlayedMove): number | null {
-  return moveOf(vals, played)?.v ?? null
-}
 
 /**
  * The option we played; null when it can't be matched. `null` for `played`
@@ -106,11 +96,6 @@ export function moveOf(vals: EpsValues, played: PlayedMove): EpsCand | null {
   }
 }
 
-/** The value of one of the HUD's ranked options. */
-export function valueOfCandidate(vals: EpsValues, c: Candidate): number | null {
-  return candidateOf(vals, c)?.v ?? null
-}
-
 /** The option behind one of the HUD's ranked options. */
 export function candidateOf(vals: EpsValues, c: Candidate): EpsCand | null {
   const t = c.tiles
@@ -133,10 +118,4 @@ export function candidateOf(vals: EpsValues, c: Candidate): EpsCand | null {
     default:
       return moveOf(vals, { type: c.kind })
   }
-}
-
-/** Expected rank points → text, signed, three decimals. */
-export function fmtRp(v: number | null | undefined): string {
-  if (v == null || Number.isNaN(v)) return '—'
-  return `${v >= 0 ? '+' : ''}${v.toFixed(3)}`
 }

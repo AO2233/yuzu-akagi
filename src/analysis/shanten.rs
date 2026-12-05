@@ -48,20 +48,6 @@ pub fn shanten_with_added(info: &PlayerInfo34, tile: u8) -> Option<Shanten> {
     Some(shanten_from_counts(&counts, len / 3))
 }
 
-/// Shanten for a hypothetical hand after a discard: remove `tile`, recompute.
-pub fn shanten_with_removed(info: &PlayerInfo34, tile: u8) -> Option<Shanten> {
-    if (tile as usize) >= super::tile::TILE_COUNT {
-        return None;
-    }
-    if info.hand[tile as usize] == 0 {
-        return None;
-    }
-    let mut counts = info.hand;
-    counts[tile as usize] -= 1;
-    let len = info.hand_size() - 1;
-    Some(shanten_from_counts(&counts, len / 3))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;

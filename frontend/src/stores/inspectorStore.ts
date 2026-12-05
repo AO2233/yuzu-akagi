@@ -71,5 +71,3 @@ export const useInspectorStore = create<InspectorStore>((set) => ({
     }),
   clearEntries: () => set({ entries: [], selectedKey: null }),
 }))
-
-export const INSPECTOR_BUFFER_CAP = MAX_ENTRIES

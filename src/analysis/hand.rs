@@ -27,9 +27,6 @@ impl Meld34Kind {
     pub fn is_kan(self) -> bool {
         matches!(self, Self::Daiminkan | Self::Ankan | Self::Kakan)
     }
-    pub fn is_concealed(self) -> bool {
-        matches!(self, Self::Ankan)
-    }
 }
 
 /// One called/declared meld.

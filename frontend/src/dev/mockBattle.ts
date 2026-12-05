@@ -10,7 +10,6 @@ import mockConfig from './mockConfig.json'
 import { useGameStore } from '@/stores/gameStore'
 import { useNotifyStore } from '@/stores/notifyStore'
 import { TILE_LABELS_34, mjaiToMahgen, tileIdx } from '@/lib/tileIdx'
-import { decisionFrom } from '@/lib/battle/useBattle'
 import type {
   AnalysisResult,
   AppConfig,
@@ -263,14 +262,4 @@ export function installMock(kind: string) {
     ...mockConfig,
     general: { ...mockConfig.general, first_run_completed: true },
   } as unknown as AppConfig)
-}
-
-/** The overlay card's inputs for the same position (`?mock=overlay`). */
-export function overlayPreview() {
-  installMock('battle')
-  const responses = useNotifyStore.getState().responses
-  return {
-    decision: decisionFrom(responses[responses.length - 1]),
-    analysis: useAnalysisStore.getState().result,
-  }
 }

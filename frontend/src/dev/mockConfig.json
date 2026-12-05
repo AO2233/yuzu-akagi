@@ -155,12 +155,6 @@
       }
     }
   },
-  "overlay": {
-    "enabled": false,
-    "top_n": 3,
-    "opacity": 0.95,
-    "always_on_top": true
-  },
   "network": {
     "github_mirror_mode": "auto",
     "github_custom_mirror": ""

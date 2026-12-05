@@ -14,13 +14,6 @@ export function pct(v: number | null | undefined, digits = 1): string {
   return `${Number(v).toFixed(digits)}%`
 }
 
-export function riskClass(v: number | null | undefined): string {
-  if (v == null) return ''
-  if (v >= 20) return 'risk-high'
-  if (v >= 10) return 'risk-mid'
-  return 'risk-low'
-}
-
 export type RelativeKind = 'self' | 'shimocha' | 'toimen' | 'kamicha'
 
 /** Compute the relative seat position of `seat` from `ourSeat`'s perspective.

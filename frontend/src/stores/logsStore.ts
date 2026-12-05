@@ -112,5 +112,3 @@ export const useLogsStore = create<LogsStore>((set) => ({
     }),
   clearEntries: () => set({ entries: [] }),
 }))
-
-export const LOG_BUFFER_CAP = MAX_ENTRIES

@@ -303,9 +303,6 @@ export const TENHOU_4P: TenhouTable = {
 //
 // `[dan][mode][rank-1]` → integer PT. Rank vectors have length 3.
 
-export const TENHOU_DAN_3P = TENHOU_DAN_4P
-export type TenhouDan3p = TenhouDan
-
 export const TENHOU_3P: Record<TenhouDan, [number[], number[]]> = {
   newcomer: [
     [30, 0, 0],

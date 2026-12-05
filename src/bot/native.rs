@@ -33,15 +33,6 @@ pub fn is_native(name: &str) -> bool {
     name == NATIVE_4P || name == NATIVE_3P
 }
 
-/// Display label for a reserved native-bot name, for the Bots UI.
-pub fn display_name(name: &str) -> Option<&'static str> {
-    match name {
-        NATIVE_4P => Some("Yuzu (built-in, 4p)"),
-        NATIVE_3P => Some("Yuzu (built-in, 3p)"),
-        _ => None,
-    }
-}
-
 /// Construct the built-in bot runner for a game of `num_players` seated at
 /// `actor_id`, playing the model the config selects for that mode.
 pub fn build(actor_id: u8, num_players: u8, config: &AppConfig) -> Result<Box<dyn BotRunner>> {

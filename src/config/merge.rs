@@ -279,8 +279,8 @@ future_knob = 42
 [autoplay.delay.lognormal]
 reach = [1.0, 0.5]
 
-[overlay]
-enabled = true
+[network]
+github_mirror_mode = \"auto\"
 ";
         let out = merge_into(&AppConfig::default(), existing).unwrap();
 
@@ -289,7 +289,7 @@ enabled = true
             "{out}"
         );
         assert!(
-            out.find("[autoplay.delay.lognormal]") < out.find("[overlay]"),
+            out.find("[autoplay.delay.lognormal]") < out.find("[network]"),
             "the table moved:\n{out}"
         );
     }
@@ -321,7 +321,7 @@ level = 3
         assert!(back.general.first_run_completed);
         // ...and the sections this build owns are all present now.
         assert!(out.contains("[bot]"), "{out}");
-        assert!(out.contains("[overlay]"), "{out}");
+        assert!(out.contains("[network]"), "{out}");
     }
 
     /// A hand-written file may use dotted keys where we emit header tables

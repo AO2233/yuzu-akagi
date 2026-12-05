@@ -139,11 +139,6 @@ Chrome-for-Testing install, etc.):
   the downloaded CfT browser sit next to the binary alongside `logs/`,
   `history/`, `ca/`, `mjai_bot/`, so moving / backing up / removing the
   app is one folder operation.
-- `crate::util::user_subdir(name)` is still available for callers that
-  *must* use the OS user-config dir regardless of where the binary
-  lives. None of the capture code currently needs that — `resolve_dir`
-  already routes to user-config under AppImage and similar read-only
-  mounts.
 
 ## Phasing
 

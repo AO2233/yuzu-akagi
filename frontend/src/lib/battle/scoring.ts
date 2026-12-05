@@ -78,8 +78,6 @@ export type Need = {
   tsumo?: [number, number]
 } | null
 
-export type StandingSeat = { seat: number; score: number }
-
 export type Standing = {
   /** 1-based placement of `us`. */
   rank: number

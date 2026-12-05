@@ -46,8 +46,6 @@ const REINIT_RIICHI_MARK: u32 = 255;
 /// Per-flow Tenhou state. One bridge instance per WebSocket connection.
 pub struct TenhouBridge {
     state: State,
-    #[allow(dead_code)]
-    flow_log: Option<Arc<FlowLogger>>,
     session: Option<Arc<Session>>,
     mjai_log: Option<Arc<FlowLogger>>,
     /// Autoplay's view of the hand and the current decision window. Written
@@ -63,10 +61,9 @@ pub struct TenhouBridge {
 }
 
 impl TenhouBridge {
-    pub fn new(flow_log: Option<Arc<FlowLogger>>, session: Option<Arc<Session>>) -> Self {
+    pub fn new(_flow_log: Option<Arc<FlowLogger>>, session: Option<Arc<Session>>) -> Self {
         Self {
             state: State::default(),
-            flow_log,
             session,
             mjai_log: None,
             shared: None,

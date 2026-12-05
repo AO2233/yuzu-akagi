@@ -16,7 +16,7 @@ import { Field, Toggle } from '@/components/settings/fields'
 import { AboutPanel } from '@/components/settings/AboutPanel'
 import { AutoplayCard } from '@/components/settings/AutoplayTab'
 import { CaptureCard, PlatformCard } from '@/components/settings/GameTab'
-import { AppearanceCard, OverlayCard } from '@/components/settings/GeneralTab'
+import { AppearanceCard } from '@/components/settings/GeneralTab'
 import { NetworkCard } from '@/components/settings/NetworkCard'
 
 const SETTINGS_TABS = ['general', 'game', 'autoplay', 'advanced', 'about'] as const
@@ -176,7 +176,6 @@ export function Settings() {
                   </CardContent>
                 </Card>
                 <AppearanceCard />
-                <OverlayCard draft={draft} setDraft={setDraft} />
               </>
             )}
 

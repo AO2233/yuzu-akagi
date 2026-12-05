@@ -60,12 +60,6 @@ impl ParseResult {
     pub fn empty() -> Self {
         Self::default()
     }
-    pub fn just_events(events: Vec<MjaiEvent>) -> Self {
-        Self {
-            events,
-            ..Self::default()
-        }
-    }
 }
 
 pub use crate::schema::WITHHELD;

@@ -91,12 +91,3 @@ export function kindOfResponse(type: string, actor?: number, target?: number): A
   if (type === 'hora') return actor === target ? 'tsumo' : 'ron'
   return (LABEL_KIND[type] as ActionKind | undefined) ?? null
 }
-
-/** "#aabbcc" → "rgba(…, a)"; undefined for anything else (CSS vars). */
-export function hexAlpha(hex: string | null | undefined, alpha: number): string | undefined {
-  if (!hex) return undefined
-  const m = /^#?([0-9a-f]{6})$/i.exec(hex.trim())
-  if (!m) return undefined
-  const n = parseInt(m[1], 16)
-  return `rgba(${(n >> 16) & 0xff}, ${(n >> 8) & 0xff}, ${n & 0xff}, ${alpha})`
-}

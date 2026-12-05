@@ -104,7 +104,7 @@ catch-up early.
 
 The built-in bot attaches a `meta.show` card — the ranked candidates with their
 policy probabilities — to its `BotResponse`. The frontend renders it in the Bot
-Show tile and the suggestion overlay. One rule governs it, and everything in
+Show tile. One rule governs it, and everything in
 `native.rs` that touches `meta` exists to keep it true:
 
 > **The card changes exactly when the bot chose something, and never otherwise.**

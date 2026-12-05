@@ -5,12 +5,11 @@
 // that survives the WebKitGTK + circular-containing-block constraints.
 
 export type MahgenKind =
-  | 'dora' | 'overlay-show'
+  | 'dora'
   | 'board-hand' | 'board-river' | 'board-meld'
   | TileSize
 
-/** Fixed tile heights for single tiles / short groups on the Game page and
- *  overlay. Scaled with the UI scale (root font size), never by container. */
+/** Fixed tile heights for single tiles / short groups on the Game page. Scaled with the UI scale (root font size), never by container. */
 export type TileSize = 'tile-xs' | 'tile-sm' | 'tile-md' | 'tile-lg' | 'tile-xl'
 
 type SizeCtx =
@@ -18,19 +17,9 @@ type SizeCtx =
   | { mode: 'fit'; min?: number; max?: number }
   | { mode: 'fixed'; base: number }
   | { mode: 'linear'; base: number; ref: number; min: number; max: number }
-  // The only height-driven mode. Every other one reads the container's *width*,
-  // which is right inside a scrolling dashboard tile but wrong for a small
-  // free-floating window: there, the height is the scarce axis, and a tile that
-  // ignores it leaves a dead band under the last row no matter how tall the user
-  // drags the window. `pad` is the breathing room left inside the row.
-  | { mode: 'fill-height'; pad: number; min: number; max: number }
 
 const SIZE_CTX: Record<MahgenKind, SizeCtx> = {
   dora:  { mode: 'fixed',  base: 30 },
-  // overlay-show: the overlay's lead tile. Its container is a flex box whose
-  // height comes from the window, so the tile grows when the user drags the
-  // overlay taller instead of leaving a dead band under it.
-  'overlay-show': { mode: 'fill-height', pad: 4, min: 20, max: 140 },
   // board-*: compact tiles for the 2D table tile (BoardTile). Each seat's
   // mahgen container is a fraction of the square board, so these scale down
   // when the tile is small. `board-hand` uses linear so each tile keeps a
@@ -56,12 +45,10 @@ const RIVER_FULL_ROW_W = 420
 
 // User "tile size" preference (Settings → Appearance), a multiplier on the
 // computed size of the Game page's tiles. The 2D board (`board-*`) lays its
-// tiles out as fractions of the square and the overlay sizes off the window
-// height, so neither takes it: they already follow the size the user drags
-// them to.
+// tiles out as fractions of the square, so it doesn't take it.
 let tileScale = 1
 const UNSCALED: ReadonlySet<MahgenKind> = new Set<MahgenKind>([
-  'board-hand', 'board-river', 'board-meld', 'overlay-show',
+  'board-hand', 'board-river', 'board-meld',
 ])
 
 export function setMahgenTileScale(v: number): void {
@@ -158,12 +145,6 @@ export function applyMahgenSize(el: MahgenEl): void {
     }
   } else if (cfg.mode === 'fixed') {
     h = cfg.base
-    w = aspectKnown ? (h * nw) / nh : h * 0.75
-  } else if (cfg.mode === 'fill-height') {
-    // The row's height is set by the flex layout, not by this tile, so growing
-    // the tile can't feed back into the measurement.
-    const ch = entry.container?.clientHeight ?? cfg.min + cfg.pad
-    h = Math.max(cfg.min, Math.min(cfg.max, ch - cfg.pad))
     w = aspectKnown ? (h * nw) / nh : h * 0.75
   } else {
     h = cfg.base * (cw / cfg.ref)

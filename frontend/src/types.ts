@@ -211,14 +211,6 @@ export type AutoplayConfig = {
   delay: DelayModelConfig
 }
 
-/** The always-on-top suggestion overlay. Mirrors `crate::config::OverlayConfig`. */
-export type OverlayConfig = {
-  enabled: boolean
-  top_n: number
-  opacity: number
-  always_on_top: boolean
-}
-
 /** How GitHub-hosted downloads are routed. Mirrors
  *  `crate::config::GithubMirrorMode` (serde snake_case). */
 export type GithubMirrorMode = 'auto' | 'direct' | 'mirror'
@@ -230,13 +222,6 @@ export type NetworkConfig = {
    *  tried before the built-in mirror list. Empty = unset. */
   github_custom_mirror: string
 }
-
-/** Bounds enforced by `crate::config::overlay` — mirrored so the UI can't
- *  offer a value the backend would silently clamp. */
-export const OVERLAY_TOP_N_MIN = 1
-export const OVERLAY_TOP_N_MAX = 5
-export const OVERLAY_OPACITY_MIN = 0.3
-export const OVERLAY_OPACITY_MAX = 1.0
 
 /** Mirrors `crate::config::NativeModel`: the built-in bot's policy. */
 export type NativeModel = 'classic' | 'epsilon'
@@ -259,7 +244,6 @@ export type AppConfig = {
   }
   capture: CaptureConfig
   autoplay: AutoplayConfig
-  overlay: OverlayConfig
   network: NetworkConfig
 }
 
@@ -659,15 +643,6 @@ export type FrameRaw =
 export type ParsedFrame = {
   method: string
   args: unknown
-}
-
-export type BotReactionPayload = {
-  bot: string
-  actor_id: number
-  trigger: MjaiEvent
-  action: MjaiEvent
-  meta?: Record<string, unknown>
-  reaction_ms: number
 }
 
 /** Which capture backend observed an event. */

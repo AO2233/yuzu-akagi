@@ -54,8 +54,6 @@ pub struct RiichiCityBridge {
     /// Our own player id, captured from the `CMDAuth` handshake. `-1` until seen.
     uid: i64,
     status: GameStatus,
-    #[allow(dead_code)]
-    flow_log: Option<Arc<FlowLogger>>,
     session: Option<Arc<Session>>,
     mjai_log: Option<Arc<FlowLogger>>,
     /// Frame-injection gate (see `autoplay::inject`): set while this
@@ -65,11 +63,10 @@ pub struct RiichiCityBridge {
 }
 
 impl RiichiCityBridge {
-    pub fn new(flow_log: Option<Arc<FlowLogger>>, session: Option<Arc<Session>>) -> Self {
+    pub fn new(_flow_log: Option<Arc<FlowLogger>>, session: Option<Arc<Session>>) -> Self {
         Self {
             uid: -1,
             status: GameStatus::default(),
-            flow_log,
             session,
             mjai_log: None,
             inject: None,

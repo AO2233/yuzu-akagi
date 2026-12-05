@@ -101,9 +101,6 @@ const ZERO_STATS: GameStats = {
   nagashi_mangan: 0,
 }
 
-const STARTING_4P = 25_000
-const STARTING_3P = 35_000
-
 export function aggregateStats(records: GameRecord[]): AggregateStats {
   // Pick rank-vector length: 4 if any 4p game appears, else 3 (or default 4 when empty).
   const has4p = records.some((r) => r.num_players === 4)
@@ -193,15 +190,4 @@ export function rate(num: number, den: number): number | null {
 export function avgRank(stats: AggregateStats): number | null {
   if (stats.ranksum_count === 0) return null
   return stats.ranksum / stats.ranksum_count
-}
-
-/** Total Δscore across all games (includes 4p and 3p mixed). */
-export function totalDelta(records: GameRecord[]): number {
-  let total = 0
-  for (const r of records) {
-    if (r.our_seat == null) continue
-    const start = r.num_players === 3 ? STARTING_3P : STARTING_4P
-    total += (r.final_scores[r.our_seat] ?? start) - start
-  }
-  return total
 }

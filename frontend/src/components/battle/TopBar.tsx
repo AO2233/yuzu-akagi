@@ -4,7 +4,6 @@ import { AutoplayChip } from './AutoplayChip'
 import { Bar } from './bits'
 import { BoardView } from './BoardView'
 import { Tile } from './Tile'
-import { OverlayToggle } from '@/components/OverlayToggle'
 import { Button } from '@/components/ui/button'
 import { Sheet, SheetContent, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { useGameStore } from '@/stores/gameStore'
@@ -63,7 +62,6 @@ export function TopBar() {
 
       <div className="ml-auto flex items-center gap-1.5">
         <AutoplayChip />
-        <OverlayToggle />
         <Sheet>
           <SheetTrigger asChild>
             <Button variant="ghost" size="icon-sm" title={t('battle.board')} aria-label={t('battle.board')}>
