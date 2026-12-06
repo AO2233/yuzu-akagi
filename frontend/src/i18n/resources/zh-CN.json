@@ -448,7 +448,11 @@
     "tab_autoplay": "自动打牌",
     "tab_advanced": "高级",
     "tab_about": "关于",
-    "unsaved_bar": "有未保存的更改"
+    "unsaved_bar": "有未保存的更改",
+    "risk_source": "读牌",
+    "risk_source_epsilon": "Epsilon",
+    "risk_source_table": "查表",
+    "risk_source_hint": "对手听牌率、放铳率的来源"
   },
   "bots": {
     "table_name": "名称",
@@ -709,7 +713,8 @@
       "compare": "候选对比",
       "threat": "对手",
       "standing": "局势",
-      "feed": "本局流"
+      "feed": "本局流",
+      "reading": "读牌"
     },
     "col": {
       "opt": "选项",
@@ -799,6 +804,14 @@
         "settle": "局与局之间：和了、流局的点数结算"
       },
       "even": "均"
+    },
+    "reading": {
+      "tenpai": "听",
+      "shanten": "向听",
+      "waits": "待牌",
+      "cost": "失点",
+      "waits_hint": "听牌时是其待牌的概率 %",
+      "cost_hint": "放铳 {{p}}% × {{points}} 点"
     }
   }
 }

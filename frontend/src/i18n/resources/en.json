@@ -448,7 +448,11 @@
     "tab_autoplay": "Autoplay",
     "tab_advanced": "Advanced",
     "tab_about": "About",
-    "unsaved_bar": "You have unsaved changes"
+    "unsaved_bar": "You have unsaved changes",
+    "risk_source": "Reading",
+    "risk_source_epsilon": "Epsilon",
+    "risk_source_table": "Table",
+    "risk_source_hint": "Source of opponent tenpai and deal-in rates"
   },
   "bots": {
     "table_name": "Name",
@@ -709,7 +713,8 @@
       "compare": "Options",
       "threat": "Opponents",
       "standing": "Standing",
-      "feed": "This hand"
+      "feed": "This hand",
+      "reading": "Reading"
     },
     "col": {
       "opt": "Option",
@@ -799,6 +804,14 @@
         "settle": "Between hands: the points of wins and draws"
       },
       "even": "even"
+    },
+    "reading": {
+      "tenpai": "T",
+      "shanten": "Shanten",
+      "waits": "Waits",
+      "cost": "Loss",
+      "waits_hint": "% it is a wait, if tenpai",
+      "cost_hint": "Deal-in {{p}}% × {{points}} pts"
     }
   }
 }

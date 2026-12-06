@@ -12,10 +12,14 @@ use std::sync::Arc;
 use tokio::sync::{broadcast, Mutex, RwLock};
 use tracing::{debug, info, warn};
 
+use native_bot::epsilon::OpponentReading;
+
+use super::hand::Counts34;
 use super::result::AnalysisResult;
 use super::snapshot_adapter::to_player_info;
 use crate::event_bus::{AnalysisBus, TrackedEvent};
 use crate::game_state::tracker::GameTracker;
+use crate::schema::MjaiEvent;
 
 /// Cache of the latest analysis output. The IPC `get_analysis` command reads
 /// this for one-shot queries; new tabs / panes opened mid-game can pull the
@@ -54,64 +58,97 @@ async fn run(
     cache: AnalysisCache,
 ) {
     info!("analysis runner subscribed to post-tracker bus");
+    let mut readings = crate::event_bus::reading_bus().subscribe();
+    // Epsilon's latest reading of the opponents (bot manager, via the
+    // reading bus), laid over the rule-based numbers until the hand ends or
+    // a newer one comes; and the last rule-based result, so a reading that
+    // arrives after its event still shows.
+    let mut reading: Option<Vec<OpponentReading>> = None;
+    let mut last: Option<(AnalysisResult, Counts34)> = None;
     loop {
-        match rx.recv().await {
-            Ok(_ev) => {
-                // Snapshot the game state. Tracker has already digested the
-                // event (post-tracker bus ordering) and captured our seat
-                // from any `start_game.id`.
-                let snap = {
-                    let t = tracker.lock().await;
-                    t.snapshot()
-                };
-                let Some(snap) = snap else { continue };
-                let Some(seat) = snap.our_seat else { continue };
-
-                // Build PlayerInfo34. Some snapshot states are intermediate
-                // (e.g. a 14-tile state immediately after we drew but before
-                // anyone reacted) — those are fine. We only skip if the seat
-                // is somehow invalid or the tehai parse fails.
-                let info = match to_player_info(&snap, seat) {
-                    Ok(i) => i,
-                    Err(e) => {
-                        debug!("analysis: snapshot adapter rejected event: {e:#}");
-                        continue;
+        tokio::select! {
+            ev = rx.recv() => match ev {
+                Ok(ev) => {
+                    if matches!(
+                        ev.event,
+                        MjaiEvent::StartGame { .. }
+                            | MjaiEvent::StartKyoku { .. }
+                            | MjaiEvent::Hora { .. }
+                            | MjaiEvent::Ryukyoku { .. }
+                            | MjaiEvent::EndGame { .. }
+                    ) {
+                        reading = None;
                     }
-                };
-
-                // Skip if our hand is in a transient state (post-call before
-                // discard, etc) — analysis_engine asserts 13 or 14 closed tiles.
-                let size = info.hand_size();
-                if size != 13
-                    && size != 14
-                    && size != 10
-                    && size != 11
-                    && size != 7
-                    && size != 8
-                    && size != 4
-                    && size != 5
-                {
-                    debug!("analysis: skipping hand_size={size}");
-                    continue;
+                    let Some((result, hand)) = analyze_now(&tracker).await else { continue };
+                    publish(&bus, &cache, &result, &hand, reading.as_deref()).await;
+                    last = Some((result, hand));
                 }
-
-                let result = super::analyze(&info);
-                {
-                    let mut c = cache.write().await;
-                    *c = Some(result.clone());
+                Err(broadcast::error::RecvError::Lagged(n)) => {
+                    warn!("analysis runner lagged by {n} events");
                 }
-                if let Err(e) = bus.send(result) {
-                    debug!("analysis bus: no subscribers: {e}");
+                Err(broadcast::error::RecvError::Closed) => {
+                    info!("post-tracker bus closed; analysis runner exiting");
+                    return;
                 }
-            }
-            Err(broadcast::error::RecvError::Lagged(n)) => {
-                warn!("analysis runner lagged by {n} events");
-            }
-            Err(broadcast::error::RecvError::Closed) => {
-                info!("post-tracker bus closed; analysis runner exiting");
-                return;
-            }
+            },
+            r = readings.recv() => match r {
+                Ok(r) => {
+                    reading = r;
+                    if let Some((result, hand)) = &last {
+                        publish(&bus, &cache, result, hand, reading.as_deref()).await;
+                    }
+                }
+                Err(broadcast::error::RecvError::Lagged(_)) => {}
+                Err(broadcast::error::RecvError::Closed) => {
+                    // No producer any more (never in the app: the bus is a
+                    // static); keep serving the rule-based numbers.
+                    readings = crate::event_bus::reading_bus().subscribe();
+                }
+            },
         }
+    }
+}
+
+/// The rule-based analysis of the tracker's current state, with our hand.
+async fn analyze_now(tracker: &Arc<Mutex<GameTracker>>) -> Option<(AnalysisResult, Counts34)> {
+    let snap = {
+        let t = tracker.lock().await;
+        t.snapshot()
+    };
+    let snap = snap?;
+    let seat = snap.our_seat?;
+    let info = match to_player_info(&snap, seat) {
+        Ok(i) => i,
+        Err(e) => {
+            debug!("analysis: snapshot adapter rejected event: {e:#}");
+            return None;
+        }
+    };
+    let size = info.hand_size();
+    if !matches!(size, 13 | 14 | 10 | 11 | 7 | 8 | 4 | 5) {
+        debug!("analysis: skipping hand_size={size}");
+        return None;
+    }
+    Some((super::analyze(&info), info.hand))
+}
+
+async fn publish(
+    bus: &AnalysisBus,
+    cache: &AnalysisCache,
+    result: &AnalysisResult,
+    hand: &Counts34,
+    reading: Option<&[OpponentReading]>,
+) {
+    let mut result = result.clone();
+    if let Some(reading) = reading {
+        super::apply_reading(&mut result, hand, reading);
+    }
+    {
+        let mut c = cache.write().await;
+        *c = Some(result.clone());
+    }
+    if let Err(e) = bus.send(result) {
+        debug!("analysis bus: no subscribers: {e}");
     }
 }
 

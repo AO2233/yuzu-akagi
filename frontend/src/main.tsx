@@ -36,14 +36,16 @@ const router = createHashRouter([
 
 const root = createRoot(document.getElementById('root')!)
 
-// `npm run dev` + `?mock=battle` (or `battle-late`): a fake mid-hand position
+// `npm run dev` + `?mock=battle` (or `battle-late`; `&reading=table` for the
+// rule-based reading): a fake mid-hand position
 // for designing the Game page without a client. Stripped from production builds.
 if (import.meta.env.DEV) {
   // `VITE_START_ROUTE=/game cargo tauri dev`: open a page without clicking.
   const start = import.meta.env.VITE_START_ROUTE as string | undefined
   if (start && !location.hash) location.hash = `#${start}`
   const params = new URLSearchParams(location.search)
-  const mock = params.get('mock')
+  // `VITE_MOCK=battle cargo tauri dev`: the same mock in the desktop app.
+  const mock = params.get('mock') ?? (import.meta.env.VITE_MOCK as string | undefined)
   const lang = params.get('lang')
   if (lang) void i18next.changeLanguage(lang)
   const theme = params.get('theme')

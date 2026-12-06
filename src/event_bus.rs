@@ -158,6 +158,18 @@ pub type StandingBus = broadcast::Sender<Standing>;
 
 /// One process-wide bus: written by the bot manager, forwarded to the
 /// webviews as `standing`.
+/// Epsilon's reading of the opponents (tenpai, shanten, waits, per-tile
+/// deal-in and its points), sent by the bot manager after each sidecar reply
+/// that carries one; `None` when the UI should show the rule-based estimate
+/// instead (`[bot] risk_source = "table"`). Consumer: `analysis::runner`,
+/// which lays it over the rule-based numbers.
+pub type ReadingBus = broadcast::Sender<Option<Vec<native_bot::epsilon::OpponentReading>>>;
+
+pub fn reading_bus() -> &'static ReadingBus {
+    static BUS: std::sync::OnceLock<ReadingBus> = std::sync::OnceLock::new();
+    BUS.get_or_init(|| broadcast::channel(STATUS_CAPACITY).0)
+}
+
 pub fn standing_bus() -> &'static StandingBus {
     static BUS: std::sync::OnceLock<StandingBus> = std::sync::OnceLock::new();
     BUS.get_or_init(|| broadcast::channel(DEFAULT_CAPACITY).0)

@@ -448,7 +448,11 @@
     "tab_autoplay": "自動打牌",
     "tab_advanced": "詳細",
     "tab_about": "情報",
-    "unsaved_bar": "未保存の変更があります"
+    "unsaved_bar": "未保存の変更があります",
+    "risk_source": "読み",
+    "risk_source_epsilon": "Epsilon",
+    "risk_source_table": "テーブル",
+    "risk_source_hint": "相手の聴牌率・放銃率の出どころ"
   },
   "bots": {
     "table_name": "名前",
@@ -709,7 +713,8 @@
       "compare": "候補比較",
       "threat": "他家",
       "standing": "局況",
-      "feed": "この局"
+      "feed": "この局",
+      "reading": "読み"
     },
     "col": {
       "opt": "候補",
@@ -799,6 +804,14 @@
         "settle": "局と局の間：和了・流局の点数精算"
       },
       "even": "均"
+    },
+    "reading": {
+      "tenpai": "聴",
+      "shanten": "向聴",
+      "waits": "待ち",
+      "cost": "失点",
+      "waits_hint": "聴牌時に待ちである確率 %",
+      "cost_hint": "放銃 {{p}}% × {{points}} 点"
     }
   }
 }

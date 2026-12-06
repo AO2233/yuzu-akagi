@@ -80,7 +80,7 @@ export function Opponents({ className }: { className?: string }) {
                     {!riichi && p.melds.length === 0 && <span className="text-muted-foreground">—</span>}
                   </span>
                 </td>
-                <td className={td} title={t('battle.tenpai_rate_hint')}>
+                <td className={td} title={a?.reading ? undefined : t('battle.tenpai_rate_hint')}>
                   <span className="flex items-center gap-1.5">
                     <span className="w-8 text-right">{tenpai == null ? '—' : Math.round(tenpai)}</span>
                     <Bar

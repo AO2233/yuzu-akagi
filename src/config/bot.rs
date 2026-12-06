@@ -36,6 +36,25 @@ pub struct BotConfig {
     pub native_model_3p: Option<NativeModel>,
     /// How Epsilon settles close calls (`[bot.style]`). See [`PlayStyle`].
     pub style: StyleConfig,
+    /// Where the battle view's opponent tenpai rates and per-tile deal-in
+    /// risk come from. See [`RiskSource`].
+    pub risk_source: RiskSource,
+}
+
+/// Source of the opponent reading the battle view shows (tenpai rate, per
+/// tile deal-in risk, and with Epsilon also shanten, waits and deal-in
+/// points).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum RiskSource {
+    /// Epsilon's reading heads (needs Epsilon installed for the mode; falls
+    /// back to the table otherwise). Against the table on the same 300k
+    /// positions: tenpai AUC 0.972 vs 0.926, deal-in AUC 0.929 vs 0.885, and
+    /// its safest tile is a deal-in tile 0.5% vs 1.4% of the time (4p).
+    #[default]
+    Epsilon,
+    /// The rule-based tables (mahjong-helper port, `analysis::risk`).
+    Table,
 }
 
 /// The built-in bot's play style on Epsilon. Except `off`, a style re-picks
@@ -214,6 +233,7 @@ impl Default for BotConfig {
             native_model: NativeModel::default(),
             native_model_3p: None,
             style: StyleConfig::default(),
+            risk_source: RiskSource::default(),
         }
     }
 }

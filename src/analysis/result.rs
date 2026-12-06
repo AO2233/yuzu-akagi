@@ -154,6 +154,10 @@ pub struct AnalysisResult {
     pub best_attack_discard: Option<String>,
     /// Lowest-risk discard from the active player's hand.
     pub best_defence_discard: Option<String>,
+    /// Epsilon's reading of each opponent, when it replaced the rule-based
+    /// numbers above ([`super::apply_reading`]); absent otherwise.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reading: Option<Vec<native_bot::epsilon::OpponentReading>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]

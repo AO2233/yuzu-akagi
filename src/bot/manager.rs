@@ -318,10 +318,18 @@ impl BotManager {
             if let Some((actor, pai)) = discard {
                 let shadow = shadow.clone();
                 let read = tokio::task::spawn_blocking(move || {
-                    shadow.lock().ok().and_then(|mut s| s.standing())
+                    shadow
+                        .lock()
+                        .ok()
+                        .map(|mut s| (s.standing(), s.take_reading()))
                 })
                 .await;
-                if let Ok(Some((rank, settle))) = read {
+                let (read, reading) = match read {
+                    Ok(Some((standing, reading))) => (standing, reading),
+                    _ => (None, None),
+                };
+                Self::send_reading(&self.config, reading).await;
+                if let Some((rank, settle)) = read {
                     let _ = crate::event_bus::standing_bus().send(crate::event_bus::Standing {
                         actor,
                         pai,
@@ -396,8 +404,17 @@ impl BotManager {
         let started = Instant::now();
         // Epsilon's rating runs beside the runner, so it adds no latency to
         // the move unless it is the slower of the two.
-        let rating = self.shadow.clone().filter(|_| self.shadow_rates).map(|shadow| {
-            tokio::task::spawn_blocking(move || shadow.lock().ok().and_then(|mut s| s.values()))
+        let config = self.config.clone();
+        // The shadow also reads the opponents for the battle view, so it is
+        // asked even when the native bot rates its own moves.
+        let rates = self.shadow_rates;
+        let rating = self.shadow.clone().map(|shadow| {
+            tokio::task::spawn_blocking(move || {
+                shadow.lock().ok().map(|mut s| {
+                    let values = s.values();
+                    (values.filter(|_| rates), s.take_reading())
+                })
+            })
         });
         let mut resp = match runner.react(&batch).await {
             Ok(r) => r,
@@ -405,8 +422,11 @@ impl BotManager {
         };
         let reaction_ms = started.elapsed().as_millis() as u64;
         if let Some(task) = rating {
-            if let Ok(Some(values)) = task.await {
-                attach_values(&mut resp, values);
+            if let Ok(Some((values, reading))) = task.await {
+                if let Some(values) = values {
+                    attach_values(&mut resp, values);
+                }
+                Self::send_reading(&config, reading).await;
             }
         }
 
@@ -765,6 +785,19 @@ impl BotManager {
 
     /// Report a failed `react` and return the error, which makes `run` drop
     /// the runner until the next `start_game`.
+    /// Hand Epsilon's opponent reading to the analysis runner, which lays it
+    /// over the rule-based numbers; with `risk_source = "table"` tell it to
+    /// show the table instead. A reply without a reading changes nothing.
+    async fn send_reading(
+        config: &Arc<RwLock<AppConfig>>,
+        reading: Option<Vec<native_bot::epsilon::OpponentReading>>,
+    ) {
+        let Some(reading) = reading else { return };
+        let source = config.read().await.bot.risk_source;
+        let out = (source == crate::config::RiskSource::Epsilon).then_some(reading);
+        let _ = crate::event_bus::reading_bus().send(out);
+    }
+
     fn react_failed(&self, e: anyhow::Error) -> anyhow::Error {
         let err_str = format!("{e:#}");
         self.emit_status(BotStatus::Error {

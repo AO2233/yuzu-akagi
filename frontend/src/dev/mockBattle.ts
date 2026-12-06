@@ -182,6 +182,39 @@ export function installMock(kind: string) {
     best_attack_discard: '9p',
     best_defence_discard: 'E',
   }
+  // Epsilon's reading (what the runner lays over the table numbers when the
+  // reading source is Epsilon): seat 3 in riichi on 5m-8m / 2s-5s, seat 0 two
+  // calls in, plausibly tenpai on 3p-6p; seat 2 far.
+  const tiles34 = (pairs: Record<string, number>, base = 0) => TILE_LABELS_34.map((t) => pairs[t] ?? base)
+  const reading = [
+    {
+      seat: 2, tenpai: 0.09, shanten: [0.09, 0.38, 0.37, 0.16],
+      waits: tiles34({ '3m': 0.06, '6s': 0.05 }, 0.01),
+      danger: tiles34({ '5m': 0.012, '5p': 0.01, '4s': 0.008 }, 0.002),
+      danger_points: tiles34({}, 3200),
+    },
+    {
+      seat: 3, tenpai: 1, shanten: [1, 0, 0, 0],
+      waits: tiles34({ '5m': 0.46, '8m': 0.41, '2s': 0.28, '5s': 0.25, '4p': 0.07 }, 0.004),
+      danger: tiles34({ '5m': 0.33, '8m': 0.29, '5s': 0.21, '4p': 0.05, '7m': 0.03, '4m': 0.02, '2m': 0.015, '4s': 0.02 }, 0.003),
+      danger_points: tiles34({}, 7700),
+    },
+    {
+      seat: 0, tenpai: 0.47, shanten: [0.47, 0.39, 0.12, 0.02],
+      waits: tiles34({ '3p': 0.38, '6p': 0.35, '9m': 0.12 }, 0.01),
+      danger: tiles34({ '4p': 0.03, '5p': 0.02, '9p': 0.04 }, 0.004),
+      danger_points: tiles34({}, 3900),
+    },
+  ]
+  if (new URLSearchParams(location.search).get('reading') !== 'table') {
+    analysis.reading = reading
+    for (const o of analysis.opponents) {
+      const r = reading.find((x) => x.seat === o.seat)!
+      o.tenpai_rate = 100 * r.tenpai
+      o.risk = r.danger.map((d) => 100 * d)
+    }
+    analysis.mixed_risk = TILE_LABELS_34.map((_, i) => 100 * (1 - reading.reduce((k, r) => k * (1 - r.danger[i]), 1)))
+  }
 
   // Event + response streams for this hand's track: matched discards, one
   // deviation on turn 4, and a pon the AI wanted that went by.

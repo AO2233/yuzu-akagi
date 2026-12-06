@@ -12,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { invoke } from '@/lib/tauri'
 import { useConfigStore } from '@/stores/configStore'
 import { platformInfo } from '@/lib/platforms'
-import type { AppConfig, PlatformKind } from '@/types'
+import type { AppConfig, PlatformKind, RiskSource } from '@/types'
 import { Field, Toggle } from '@/components/settings/fields'
 import { AboutPanel } from '@/components/settings/AboutPanel'
 import { AutoplayCard } from '@/components/settings/AutoplayTab'
@@ -208,6 +208,22 @@ export function Settings() {
                       value={draft.bot.auto_sync}
                       onChange={(v) => setDraft({ ...draft, bot: { ...draft.bot, auto_sync: v } })}
                     />
+                    <Field label={t('settings.risk_source')} hint={t('settings.risk_source_hint')}>
+                      <Select
+                        value={draft.bot.risk_source ?? 'epsilon'}
+                        onValueChange={(v) =>
+                          setDraft({ ...draft, bot: { ...draft.bot, risk_source: v as RiskSource } })
+                        }
+                      >
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="epsilon">{t('settings.risk_source_epsilon')}</SelectItem>
+                          <SelectItem value="table">{t('settings.risk_source_table')}</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </Field>
                     <Field label={t('settings.bot_directory')}>
                       <Input
                         value={draft.bot.dir}

@@ -26,7 +26,7 @@ use std::time::{Duration, Instant};
 use riichienv_core::action::{Action, ActionType};
 use riichienv_core::parser::mjai_to_tid;
 use riichienv_core::replay::MjaiEvent;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
 use crate::action_codec::{action_index, action_space, rank_by_logits};
@@ -77,6 +77,27 @@ pub struct Candidate {
     /// (`rank-head-{4,3}p.bin` beside the snapshot).
     #[serde(default)]
     pub rank: Option<Vec<f32>>,
+}
+
+/// Epsilon's reading of one opponent, from the network's auxiliary heads (the
+/// sidecar's `reading`). Calibrated against the engine's oracle on 300k
+/// positions (epsilon `epsilon-research/READING.md`): every bin is within a
+/// point or two of the observed rate. Tile arrays are 34 long, in Tile34 order
+/// (1m..9m, 1p..9p, 1s..9s, E S W N P F C).
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
+pub struct OpponentReading {
+    /// Absolute seat.
+    pub seat: u8,
+    /// P(tenpai).
+    pub tenpai: f32,
+    /// P(shanten = 0, 1, 2, 3+).
+    pub shanten: Vec<f32>,
+    /// P(the tile is among their winning tiles | tenpai).
+    pub waits: Vec<f32>,
+    /// P(they can ron the tile if we discard it now).
+    pub danger: Vec<f32>,
+    /// Points we would pay on that ron.
+    pub danger_points: Vec<f32>,
 }
 
 /// The sidecar's answer for one decision: every legal action it saw, in its
@@ -482,6 +503,9 @@ pub struct Session {
     history: Vec<Value>,
     /// Play style applied on top of Epsilon's own choice ([`restyle`]).
     style: Option<Style>,
+    /// The reading that came with the last decide / standing reply, until
+    /// taken ([`Session::take_reading`]).
+    reading: Option<Vec<OpponentReading>>,
 }
 
 impl Session {
@@ -498,6 +522,7 @@ impl Session {
             east_only: false,
             history: Vec::new(),
             style: None,
+            reading: None,
         }
     }
 
@@ -606,6 +631,7 @@ impl Session {
             self.fail();
             return None;
         }
+        self.keep_reading(&reply);
         let cands: Vec<Candidate> =
             serde_json::from_value(reply.get("cands").cloned().unwrap_or(Value::Null)).ok()?;
         if cands.is_empty() {
@@ -666,8 +692,25 @@ impl Session {
             self.fail();
             return None;
         }
+        self.keep_reading(&reply);
         let rank = serde_json::from_value(reply.get("rank")?.clone()).ok()?;
         Some((rank, reply.get("settle") == Some(&Value::Bool(true))))
+    }
+
+    /// The opponents' reading from the last decide / standing reply, once;
+    /// `None` when that reply had none (no reading in the sidecar's model) or
+    /// it was taken already.
+    pub fn take_reading(&mut self) -> Option<Vec<OpponentReading>> {
+        self.reading.take()
+    }
+
+    fn keep_reading(&mut self, reply: &Value) {
+        if let Some(r) = reply.get("reading") {
+            match serde_json::from_value::<Vec<OpponentReading>>(r.clone()) {
+                Ok(r) => self.reading = Some(r),
+                Err(e) => tracing::debug!("epsilon: unreadable reading: {e}"),
+            }
+        }
     }
 
     /// Open the session on the sidecar if it is ready and this session is not
@@ -764,6 +807,12 @@ impl Shadow {
     /// nothing to read.
     pub fn standing(&mut self) -> Option<(Vec<f32>, bool)> {
         self.session.standing()
+    }
+
+    /// The opponents' reading from the last [`Shadow::values`] /
+    /// [`Shadow::standing`], once ([`Session::take_reading`]).
+    pub fn take_reading(&mut self) -> Option<Vec<OpponentReading>> {
+        self.session.take_reading()
     }
 }
 

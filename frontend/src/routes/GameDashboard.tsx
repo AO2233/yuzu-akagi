@@ -7,6 +7,7 @@ import { Decision } from '@/components/battle/Decision'
 import { HandRow } from '@/components/battle/HandRow'
 import { CandidateTable } from '@/components/battle/CandidateTable'
 import { Opponents } from '@/components/battle/Opponents'
+import { Reading } from '@/components/battle/Reading'
 import { Situation } from '@/components/battle/Situation'
 import { Rating } from '@/components/battle/Rating'
 import { Feed } from '@/components/battle/Feed'
@@ -58,6 +59,7 @@ export function GameDashboard() {
           </div>
           <aside className="grid min-w-0 grid-cols-1 content-start gap-3 @3xl/page:grid-cols-2 @5xl/page:flex @5xl/page:min-h-0 @5xl/page:flex-col @5xl/page:overflow-y-auto">
             <Opponents />
+            <Reading />
             <Situation />
           </aside>
         </div>

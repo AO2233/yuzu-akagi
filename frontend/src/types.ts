@@ -223,6 +223,10 @@ export type NetworkConfig = {
   github_custom_mirror: string
 }
 
+/** Mirrors `crate::config::RiskSource`: where the battle view's opponent
+ * tenpai rates and deal-in risk come from. */
+export type RiskSource = 'epsilon' | 'table'
+
 /** Mirrors `crate::config::NativeModel`: the built-in bot's policy. */
 export type NativeModel = 'classic' | 'epsilon'
 
@@ -241,6 +245,8 @@ export type AppConfig = {
     native_model: NativeModel
     /** 3P model; null/absent ⇒ follows `native_model`. */
     native_model_3p?: NativeModel | null
+    /** Opponent reading for the battle view; absent ⇒ 'epsilon'. */
+    risk_source?: RiskSource
   }
   capture: CaptureConfig
   autoplay: AutoplayConfig
@@ -334,6 +340,22 @@ export type OpponentRisk = {
   is_riichi: boolean
 }
 
+/** Epsilon's reading of one opponent (its network's auxiliary heads). Tile
+ * arrays are 34 long, in `tileIdx` order. */
+export type OpponentReading = {
+  seat: number
+  /** P(tenpai). */
+  tenpai: number
+  /** P(shanten = 0, 1, 2, 3+). */
+  shanten: number[]
+  /** P(the tile is among their winning tiles | tenpai). */
+  waits: number[]
+  /** P(they can ron the tile if we discard it now). */
+  danger: number[]
+  /** Points we would pay on that ron. */
+  danger_points: number[]
+}
+
 export type AnalysisResult = {
   seat: number
   turn: number
@@ -345,6 +367,9 @@ export type AnalysisResult = {
   mixed_risk: number[]
   best_attack_discard: string | null
   best_defence_discard: string | null
+  /** Present when Epsilon's reading replaced the rule-based opponent numbers
+   * (`tenpai_rate`, `risk`, `mixed_risk` are then Epsilon's, in %). */
+  reading?: OpponentReading[]
 }
 
 export type DiscardEntry = {

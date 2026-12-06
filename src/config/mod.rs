@@ -13,7 +13,7 @@ pub use autoplay::{
     AutoplayConfig, ClickMode, DelayDistribution, DelayMode, DelayModelConfig,
     MajsoulAutoplayConfig, MouseProfile, MoveRate,
 };
-pub use bot::{BotConfig, NativeModel, PlayStyle, StyleConfig};
+pub use bot::{BotConfig, NativeModel, PlayStyle, RiskSource, StyleConfig};
 pub use capture::{CaptureConfig, CaptureMode, ChromiumConfig, HttpCaptureConfig};
 pub use general::GeneralConfig;
 pub use logging::LoggingConfig;
