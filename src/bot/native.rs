@@ -37,7 +37,10 @@ pub fn is_native(name: &str) -> bool {
 /// `actor_id`, playing the model the config selects for that mode.
 pub fn build(actor_id: u8, num_players: u8, config: &AppConfig) -> Result<Box<dyn BotRunner>> {
     let model = config.bot.native_model_for(num_players);
-    Ok(Box::new(NativeBot::with_model(actor_id, num_players, model)?))
+    let mut bot = NativeBot::with_model(actor_id, num_players, model)?;
+    bot.engine
+        .set_style(config.bot.style.for_players(num_players));
+    Ok(Box::new(bot))
 }
 
 pub struct NativeBot {
@@ -738,5 +741,4 @@ mod tests {
         )];
         assert!(is_decision_point(&forced_discard));
     }
-
 }

@@ -13,7 +13,7 @@ pub use autoplay::{
     AutoplayConfig, ClickMode, DelayDistribution, DelayMode, DelayModelConfig,
     MajsoulAutoplayConfig, MouseProfile, MoveRate,
 };
-pub use bot::{BotConfig, NativeModel};
+pub use bot::{BotConfig, NativeModel, PlayStyle, StyleConfig};
 pub use capture::{CaptureConfig, CaptureMode, ChromiumConfig, HttpCaptureConfig};
 pub use general::GeneralConfig;
 pub use logging::LoggingConfig;
@@ -257,6 +257,29 @@ mod tests {
         );
 
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn play_style_reads_and_defaults() {
+        let none: AppConfig = toml::from_str("[bot]\n").unwrap();
+        assert_eq!(none.bot.style.mode, PlayStyle::Default);
+        let def = none.bot.style.for_players(4).unwrap();
+        assert_eq!(def.scope, native_bot::epsilon::StyleScope::Win);
+        assert_eq!(def.margin, 0.05);
+        assert_eq!(
+            none.bot.style.for_players(4).unwrap().weights,
+            vec![90.0, 45.0, 0.0, -135.0]
+        );
+        let top: AppConfig = toml::from_str("[bot.style]\nmode = \"top\"\n").unwrap();
+        assert_eq!(
+            top.bot.style.for_players(3).unwrap().weights,
+            vec![150.0, 0.0, -100.0]
+        );
+        let off: AppConfig = toml::from_str("[bot.style]\nmode = \"off\"\n").unwrap();
+        assert!(off.bot.style.for_players(4).is_none());
+        let bad: AppConfig =
+            toml::from_str("[bot.style]\nmode = \"custom\"\nweights_4p = [1, 0]\n").unwrap();
+        assert!(bad.bot.style.for_players(4).is_none());
     }
 
     /// An older file has only `native_model`: both modes follow it. Setting

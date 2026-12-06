@@ -34,6 +34,104 @@ pub struct BotConfig {
     /// The built-in bot's model for 3-player games. `None` ⇒ follow
     /// [`Self::native_model`]. Read through [`Self::native_model_for`].
     pub native_model_3p: Option<NativeModel>,
+    /// How Epsilon settles close calls (`[bot.style]`). See [`PlayStyle`].
+    pub style: StyleConfig,
+}
+
+/// The built-in bot's play style on Epsilon. Except `off`, a style re-picks
+/// among the moves Epsilon values within `margin` of its best, by expected
+/// placement points over the rank head's final-rank chances, on the
+/// decisions `scope` allows. Self-play (168k hanchan) found every style
+/// losing points outside `scope = "win"`; see `native_bot::epsilon::Style`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum PlayStyle {
+    /// Epsilon's own choice, untouched.
+    Off,
+    /// 默认流: the points Epsilon was trained for (Tenhou houou, +90/+45/0/-135;
+    /// 3p +135/0/-135). Only breaks near-ties, e.g. a win the value calls even.
+    #[default]
+    Default,
+    /// 争1流: first place weighs most (+150/+50/-50/-150; 3p +150/0/-100).
+    Top,
+    /// 避4流: last place hurts most (+60/+30/0/-200; 3p +90/0/-200).
+    AvoidLast,
+    /// `weights_4p` / `weights_3p` as written.
+    Custom,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StyleConfig {
+    pub mode: PlayStyle,
+    /// Which decisions the style may touch. Default `win`: the only scope
+    /// that does not cost points.
+    pub scope: StyleScopeConfig,
+    /// Utility units (1.0 = 135 Tenhou pt in 4p): how far below Epsilon's
+    /// best a move may be and still be chosen by the style.
+    pub margin: f32,
+    /// `custom` only: points for 1st..4th.
+    pub weights_4p: Vec<f32>,
+    /// `custom` only: points for 1st..3rd.
+    pub weights_3p: Vec<f32>,
+}
+
+/// `[bot.style] scope`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum StyleScopeConfig {
+    /// Every decision (measured to lose 0.7–3 pt a game).
+    All,
+    /// Responses to another seat's discard / kan.
+    Respond,
+    /// Only when a win is legal.
+    #[default]
+    Win,
+}
+
+impl Default for StyleConfig {
+    fn default() -> Self {
+        Self {
+            mode: PlayStyle::Default,
+            scope: StyleScopeConfig::Win,
+            margin: 0.05,
+            weights_4p: vec![90.0, 45.0, 0.0, -135.0],
+            weights_3p: vec![135.0, 0.0, -135.0],
+        }
+    }
+}
+
+impl StyleConfig {
+    /// The style for a game of `num_players`; `None` for `off`, or custom
+    /// weights of the wrong length.
+    pub fn for_players(&self, num_players: u8) -> Option<native_bot::epsilon::Style> {
+        let three = num_players == 3;
+        let (name, weights): (&str, Vec<f32>) = match self.mode {
+            PlayStyle::Off => return None,
+            PlayStyle::Default if three => ("default", vec![135.0, 0.0, -135.0]),
+            PlayStyle::Default => ("default", vec![90.0, 45.0, 0.0, -135.0]),
+            PlayStyle::Top if three => ("top", vec![150.0, 0.0, -100.0]),
+            PlayStyle::Top => ("top", vec![150.0, 50.0, -50.0, -150.0]),
+            PlayStyle::AvoidLast if three => ("avoid_last", vec![90.0, 0.0, -200.0]),
+            PlayStyle::AvoidLast => ("avoid_last", vec![60.0, 30.0, 0.0, -200.0]),
+            PlayStyle::Custom if three => ("custom", self.weights_3p.clone()),
+            PlayStyle::Custom => ("custom", self.weights_4p.clone()),
+        };
+        if weights.len() != usize::from(num_players) || !self.margin.is_finite() {
+            tracing::warn!("bot.style: {name} needs {num_players} weights and a finite margin; playing Epsilon's own choice");
+            return None;
+        }
+        Some(native_bot::epsilon::Style {
+            name: name.to_string(),
+            weights,
+            margin: self.margin.max(0.0),
+            scope: match self.scope {
+                StyleScopeConfig::All => native_bot::epsilon::StyleScope::All,
+                StyleScopeConfig::Respond => native_bot::epsilon::StyleScope::Respond,
+                StyleScopeConfig::Win => native_bot::epsilon::StyleScope::Win,
+            },
+        })
+    }
 }
 
 /// The policy behind the built-in native bot (`akagi-native` / `akagi-native3p`).
@@ -115,6 +213,7 @@ impl Default for BotConfig {
             dir: "mjai_bot".to_string(),
             native_model: NativeModel::default(),
             native_model_3p: None,
+            style: StyleConfig::default(),
         }
     }
 }

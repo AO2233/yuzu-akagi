@@ -480,6 +480,8 @@ pub struct Session {
     /// Every event of the game so far: replayed into a session opened late
     /// (the sidecar became ready mid-game).
     history: Vec<Value>,
+    /// Play style applied on top of Epsilon's own choice ([`restyle`]).
+    style: Option<Style>,
 }
 
 impl Session {
@@ -495,7 +497,14 @@ impl Session {
             retried: false,
             east_only: false,
             history: Vec::new(),
+            style: None,
         }
+    }
+
+    /// Play with `style` from the next decision on; `None` plays Epsilon's
+    /// own choice.
+    pub fn set_style(&mut self, style: Option<Style>) {
+        self.style = style;
     }
 
     /// Set the game's length. A session already open with the other length
@@ -608,11 +617,30 @@ impl Session {
             .map(|g| g as usize)
             .filter(|&g| g < cands.len())
             .unwrap_or(0);
-        Some(Ranked {
+        let mut ranked = Ranked {
             cands,
             greedy,
             east_only: self.east_only,
-        })
+        };
+        if let Some(style) = &self.style {
+            let before = ranked.greedy;
+            if restyle(&mut ranked, style) {
+                let (a, b) = (&ranked.cands[before], &ranked.cands[ranked.greedy]);
+                tracing::info!(
+                    "epsilon: style {} plays {} {:?} over {} {:?} (v {:?} vs {:?}, rank {:?} vs {:?})",
+                    style.name,
+                    b.kind,
+                    b.pai,
+                    a.kind,
+                    a.pai,
+                    b.v,
+                    a.v,
+                    b.rank,
+                    a.rank
+                );
+            }
+        }
+        Some(ranked)
     }
 
     /// Our final-rank chances right now, when we have no decision of our own:
@@ -737,6 +765,85 @@ impl Shadow {
     pub fn standing(&mut self) -> Option<(Vec<f32>, bool)> {
         self.session.standing()
     }
+}
+
+/// A play style: among the candidates Epsilon values within `margin` of its
+/// best (utility units; 1.0 = 135 Tenhou pt in 4p), play the one with the
+/// highest expected `weights` over the rank head's final-rank chances.
+/// Epsilon's own value still decides whenever the gap is wider, so a style
+/// only settles close calls and never overrides a clear one.
+///
+/// Measured (2026-12-06, 168k self-play hanchan, v760 4p, paired by wall):
+/// on every decision ([`StyleScope::All`]) any weights *lose* 0.7–3.1 Tenhou
+/// pt a game, more the wider the margin, and 争1/避4 weights do not move the
+/// 1st / last rates their way: the rank head is a worse judge of close calls
+/// than Epsilon's own value. Only [`StyleScope::Win`] is neutral (+0.04 ±
+/// 0.08 pt), so it is the default.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Style {
+    /// For the log.
+    pub name: String,
+    /// Points for finishing 1st..last; one per seat.
+    pub weights: Vec<f32>,
+    /// How far below Epsilon's best value a candidate may be and still be
+    /// picked by the weights.
+    pub margin: f32,
+    /// Which decisions the style may touch.
+    pub scope: StyleScope,
+}
+
+/// The decisions a [`Style`] may re-pick.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StyleScope {
+    /// Every decision (loses points; for experiments).
+    All,
+    /// Responses to another seat (a pass is among the candidates).
+    Respond,
+    /// Decisions where a win (ron / tsumo) is legal.
+    Win,
+}
+
+impl StyleScope {
+    fn covers(self, r: &Ranked) -> bool {
+        match self {
+            StyleScope::All => true,
+            StyleScope::Respond => r.cands.iter().any(|c| c.kind == "none"),
+            StyleScope::Win => r.cands.iter().any(|c| c.kind == "hora"),
+        }
+    }
+}
+
+/// Re-pick `r.greedy` by `style` ([`Style`]). Candidates without values or
+/// rank chances (no rank head) leave Epsilon's choice as it is. Returns
+/// whether the choice changed.
+pub fn restyle(r: &mut Ranked, style: &Style) -> bool {
+    if !style.scope.covers(r) {
+        return false;
+    }
+    let Some(best_v) = r.cands.get(r.greedy).and_then(|c| c.v) else {
+        return false;
+    };
+    let expect = |c: &Candidate| -> Option<f32> {
+        let rank = c.rank.as_ref()?;
+        (rank.len() == style.weights.len())
+            .then(|| rank.iter().zip(&style.weights).map(|(p, w)| p * w).sum())
+    };
+    let Some(mut top) = expect(&r.cands[r.greedy]) else {
+        return false;
+    };
+    let mut pick = r.greedy;
+    for (i, c) in r.cands.iter().enumerate() {
+        let (Some(v), Some(e)) = (c.v, expect(c)) else {
+            continue;
+        };
+        if v >= best_v - style.margin && e > top {
+            top = e;
+            pick = i;
+        }
+    }
+    let changed = pick != r.greedy;
+    r.greedy = pick;
+    changed
 }
 
 /// What [`rank`] gives the engine: the top candidates with their
@@ -1017,5 +1124,79 @@ mod tests {
         let kita = to_wire(&ev(r#"{"type":"kita","actor":2}"#)).unwrap();
         assert_eq!(kita["pai"], "N");
         assert!(to_wire(&ev(r#"{"type":"end_kyoku"}"#)).is_none());
+    }
+
+    fn style(weights: &[f32], margin: f32) -> Style {
+        Style {
+            name: "t".into(),
+            weights: weights.to_vec(),
+            margin,
+            scope: StyleScope::All,
+        }
+    }
+
+    /// 2026-12-06 S3 (dealer, 1st by 17k): Epsilon passed a 2900 ron by a
+    /// value gap of 0.001 while its rank head had the ron ahead on every place.
+    fn passed_ron() -> Ranked {
+        let cands = serde_json::from_value(json!([
+            {"type": "hora", "tsumo": false, "p": 0.374, "v": -0.00103,
+             "rank": [0.98199, 0.017803, 0.00018346, 0.000026986]},
+            {"type": "none", "p": 0.626, "v": 0.0,
+             "rank": [0.94895, 0.04978, 0.0011298, 0.00014269]},
+        ]))
+        .unwrap();
+        Ranked {
+            cands,
+            greedy: 1,
+            east_only: false,
+        }
+    }
+
+    #[test]
+    fn a_style_takes_the_near_tie_ron() {
+        for w in [
+            [90.0, 45.0, 0.0, -135.0],
+            [150.0, 50.0, -50.0, -150.0],
+            [60.0, 30.0, 0.0, -200.0],
+        ] {
+            let mut r = passed_ron();
+            assert!(restyle(&mut r, &style(&w, 0.02)));
+            assert_eq!(r.cands[r.greedy].kind, "hora");
+        }
+    }
+
+    #[test]
+    fn a_style_leaves_clear_calls_alone() {
+        let mut r = passed_ron();
+        assert!(!restyle(&mut r, &style(&[90.0, 45.0, 0.0, -135.0], 0.0005)));
+        assert_eq!(r.greedy, 1);
+    }
+
+    #[test]
+    fn a_win_scope_skips_other_decisions() {
+        let win = |m| Style {
+            scope: StyleScope::Win,
+            ..style(&[90.0, 45.0, 0.0, -135.0], m)
+        };
+        let mut r = passed_ron();
+        assert!(restyle(&mut r, &win(0.05)));
+        let mut r = passed_ron();
+        r.cands[0].kind = "pon".into();
+        assert!(!restyle(&mut r, &win(0.05)), "no win among the candidates");
+    }
+
+    #[test]
+    fn a_style_needs_the_rank_head() {
+        let mut r = passed_ron();
+        for c in &mut r.cands {
+            c.rank = None;
+        }
+        assert!(!restyle(&mut r, &style(&[90.0, 45.0, 0.0, -135.0], 1.0)));
+        assert_eq!(r.greedy, 1);
+        let mut r = passed_ron();
+        assert!(
+            !restyle(&mut r, &style(&[1.0, 0.0, -1.0], 1.0)),
+            "3 weights for 4 seats"
+        );
     }
 }

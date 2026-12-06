@@ -232,6 +232,14 @@ impl Engine {
         self.num_players
     }
 
+    /// Play style for Epsilon's close calls ([`crate::epsilon::Style`]);
+    /// `None` plays Epsilon's own choice. No effect on the CNN.
+    pub fn set_style(&mut self, style: Option<crate::epsilon::Style>) {
+        if let Some(eps) = &mut self.eps {
+            eps.set_style(style);
+        }
+    }
+
     /// Whether this game is east-only (tonpuu). Epsilon's rank head reads an
     /// east-only game as a hanchan's south half; the default is hanchan.
     pub fn set_east_only(&mut self, east_only: bool) {
