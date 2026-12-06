@@ -739,6 +739,11 @@ impl Shadow {
     }
 }
 
+/// What [`rank`] gives the engine: the top candidates with their
+/// probabilities, the full logit row, and the riichi discard (tile kind) when
+/// riichi is among them.
+pub type Ranking = (Vec<(Action, f32)>, Vec<f32>, Option<u8>);
+
 /// Every candidate with its value, for the HUD: `{"greedy": i, "cands":
 /// [{type, pai?, consumed?, tsumo?, v}]}` in the sidecar's order. Values are
 /// in the policy's utility (expected end-of-hand rank points: 2/3, 1/3, 0,
@@ -889,12 +894,7 @@ fn match_legal(c: &Candidate, legal: &[Action]) -> Option<usize> {
 ///
 /// `None` (caller falls back to the CNN) when nothing Epsilon offered is legal
 /// for riichienv: the two engines disagree about the position.
-pub fn rank(
-    legal: &[Action],
-    r: &Ranked,
-    num_players: u8,
-    top_n: usize,
-) -> Option<(Vec<(Action, f32)>, Vec<f32>, Option<u8>)> {
+pub fn rank(legal: &[Action], r: &Ranked, num_players: u8, top_n: usize) -> Option<Ranking> {
     let mut logits = vec![f32::NEG_INFINITY; action_space(num_players)];
     let mut mapped_any = false;
     let mut greedy_legal = None;

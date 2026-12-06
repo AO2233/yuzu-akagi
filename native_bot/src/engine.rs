@@ -457,7 +457,6 @@ impl Engine {
 /// nothing to rank, so the CNN's trivial answer stands; Epsilon is still asked
 /// once so the move carries its values and final-rank chances (the rating
 /// would otherwise go blind for the rest of a riichi hand).
-#[allow(clippy::type_complexity)]
 fn epsilon_rank(
     eps: &mut Option<crate::epsilon::Session>,
     last: &mut Option<crate::epsilon::Ranked>,
@@ -465,7 +464,7 @@ fn epsilon_rank(
     legal: &[Action],
     forced: bool,
     np: u8,
-) -> Option<(Vec<(Action, f32)>, Vec<f32>, Option<u8>)> {
+) -> Option<crate::epsilon::Ranking> {
     if forced {
         if let Some(eps) = eps.as_mut() {
             if last.is_none() {

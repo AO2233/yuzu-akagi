@@ -433,7 +433,7 @@ mod tests {
     fn opponent_kita_we_do_not_wait_on_opens_nothing() {
         let mut state = sanma_at_kita(OTHER_WAIT, false);
         assert!(!open_on_kita_3p(&mut state, 0, 1));
-        assert!(state.current_claims.get(&1).is_none());
+        assert!(!state.current_claims.contains_key(&1));
     }
 
     #[test]
