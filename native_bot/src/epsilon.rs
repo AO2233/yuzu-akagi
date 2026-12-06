@@ -469,9 +469,12 @@ pub struct Session {
     pending: Vec<Value>,
     /// The sidecar generation this session was opened on; `None` until it is
     /// open. A restarted sidecar has lost every session, and a session that
-    /// errored is dead on the Java side too — both end Epsilon for this game.
+    /// errored is dead on the Java side too: [`Session::fail`] reopens once,
+    /// then Epsilon waits for the next hand.
     opened: Option<u64>,
     dead: bool,
+    /// A failed session was already reopened once this hand.
+    retried: bool,
     /// East-only game (tonpuu): sent on `open` for the rank head.
     east_only: bool,
     /// Every event of the game so far: replayed into a session opened late
@@ -489,6 +492,7 @@ impl Session {
             pending: Vec::new(),
             opened: None,
             dead: false,
+            retried: false,
             east_only: false,
             history: Vec::new(),
         }
@@ -519,6 +523,34 @@ impl Session {
         self.history.clear();
         self.opened = None;
         self.dead = false;
+        self.retried = false;
+    }
+
+    /// A request failed: drop the session. The next request opens a fresh
+    /// one and replays the hand so far, once per hand; failing again (the
+    /// hand itself is bad) waits for the next `start_kyoku`.
+    fn fail(&mut self) {
+        self.dead = true;
+        if !self.retried {
+            self.retried = true;
+            self.revive();
+        }
+    }
+
+    /// Give up a session that failed or whose sidecar was restarted; a fresh
+    /// one opens on the next request with the hand replayed from its
+    /// `start_kyoku`.
+    fn revive(&mut self) {
+        let stale = self
+            .opened
+            .is_some_and(|g| g != GENERATION.load(Ordering::SeqCst));
+        if !self.dead && !stale {
+            return;
+        }
+        self.sid = NEXT_SID.fetch_add(1, Ordering::Relaxed);
+        self.pending.clear();
+        self.opened = None;
+        self.dead = false;
     }
 
     pub fn seat(&self) -> u8 {
@@ -532,6 +564,8 @@ impl Session {
             if matches!(ev, MjaiEvent::StartKyoku { .. }) {
                 // A new hand: nothing before it matters to a late open.
                 self.history.clear();
+                self.retried = false;
+                self.revive();
             }
             self.history.push(v.clone());
             self.pending.push(v);
@@ -554,13 +588,13 @@ impl Session {
             DECIDE_TIMEOUT,
         );
         let Some((reply, generation)) = reply else {
-            self.dead = true;
+            self.fail();
             return None;
         };
         if Some(generation) != self.opened || reply.get("ok") != Some(&Value::Bool(true)) {
             let error = reply.get("error").cloned().unwrap_or_default();
             tracing::warn!("epsilon: session {} failed: {error}", self.sid);
-            self.dead = true;
+            self.fail();
             return None;
         }
         let cands: Vec<Candidate> =
@@ -595,13 +629,13 @@ impl Session {
             json!({"op": "standing", "sid": self.sid, "events": events}),
             DECIDE_TIMEOUT,
         ) else {
-            self.dead = true;
+            self.fail();
             return None;
         };
         if Some(generation) != self.opened || reply.get("ok") != Some(&Value::Bool(true)) {
             let error = reply.get("error").cloned().unwrap_or_default();
             tracing::warn!("epsilon: session {} failed: {error}", self.sid);
-            self.dead = true;
+            self.fail();
             return None;
         }
         let rank = serde_json::from_value(reply.get("rank")?.clone()).ok()?;
@@ -612,7 +646,12 @@ impl Session {
     /// open yet; a late open replays the current hand so far.
     fn open(&mut self) -> bool {
         if let Some(generation) = self.opened {
-            return generation == GENERATION.load(Ordering::SeqCst);
+            if generation == GENERATION.load(Ordering::SeqCst) {
+                return true;
+            }
+            // The sidecar was restarted and lost this session: open anew.
+            self.sid = NEXT_SID.fetch_add(1, Ordering::Relaxed);
+            self.opened = None;
         }
         ensure_started();
         let Some((reply, generation)) = request(

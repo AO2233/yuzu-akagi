@@ -177,6 +177,13 @@ pub struct MajsoulBridge {
     /// next action is `ActionHule` — a ron on the declaration tile voids
     /// the riichi.
     pending_reach_accepted: Option<Actor>,
+    /// Our opening draw as dealer, when none of the 13 tiles dealt with it
+    /// matches it. Majsoul flags the dealer's first discard `moqie:false`
+    /// whatever it is (the dealer is dealt 14 tiles and never draws), so
+    /// discarding this tile first is read as tsumogiri; a tedashi of a tile
+    /// the hand does not hold is illegal to mjai engines. Cleared by our
+    /// first discard and at every `start_kyoku`.
+    opening_draw: Option<String>,
     /// 3 (sanma) or 4 (yonma). Resolved from `seat_list.len()` on the
     /// `authGame` response. Defaults to 4 so per-flow code that runs before
     /// auth (none today, but be defensive) sees a sane value.
@@ -220,6 +227,7 @@ impl MajsoulBridge {
             deferred_doras: Vec::new(),
             last_revealed_tile_actor: None,
             pending_reach_accepted: None,
+            opening_draw: None,
             num_players: 4,
             time_budget: None,
             replaying: false,
@@ -719,10 +727,16 @@ impl MajsoulBridge {
             bail!("ActionDiscardTile.tile is empty");
         }
         let pai = ms_to_mjai(tile_raw)?.to_string();
-        let tsumogiri = data
-            .get("moqie")
-            .and_then(JsonValue::as_bool)
-            .unwrap_or(false);
+        let opening_draw = if Some(actor) == self.seat {
+            self.opening_draw.take()
+        } else {
+            None
+        };
+        let tsumogiri = opening_draw.as_deref() == Some(pai.as_str())
+            || data
+                .get("moqie")
+                .and_then(JsonValue::as_bool)
+                .unwrap_or(false);
         let is_riichi = data
             .get("is_liqi")
             .and_then(JsonValue::as_bool)
@@ -1156,6 +1170,7 @@ impl MajsoulBridge {
             .map(|_| vec![UNKNOWN_TILE.to_string(); TEHAI_SIZE])
             .collect();
 
+        let mut opening_draw = None;
         let tsumo_event = match my_tiles.len() {
             TEHAI_SIZE => {
                 // Non-dealer: our 13 tiles fill our row; dealer's first draw
@@ -1180,6 +1195,7 @@ impl MajsoulBridge {
                 let mut my_row: Vec<String> = my_tiles[..TEHAI_SIZE].to_vec();
                 my_row.sort_by(|a, b| compare_pai(a, b));
                 let tsumo_pai = my_tiles[TEHAI_SIZE].clone();
+                opening_draw = (!my_row.contains(&tsumo_pai)).then(|| tsumo_pai.clone());
                 fill_seat_row(&mut tehais, seat, my_row)?;
                 MjaiEvent::Tsumo {
                     actor: seat,
@@ -1201,6 +1217,7 @@ impl MajsoulBridge {
         self.deferred_doras.clear();
         self.last_revealed_tile_actor = None;
         self.pending_reach_accepted = None;
+        self.opening_draw = opening_draw;
 
         Ok(vec![
             MjaiEvent::StartKyoku {
@@ -2862,6 +2879,44 @@ mod tests {
             }
             other => panic!("expected Dahai, got {other:?}"),
         }
+    }
+
+    /// Our first discard as dealer: Majsoul sends `moqie:false` even when
+    /// the tile is the opening draw. If the 13 dealt with it hold no copy,
+    /// it is tsumogiri (a tedashi would be illegal to mjai engines); a copy
+    /// in the hand, or any later discard, keeps `moqie`.
+    #[test]
+    fn dealer_first_discard_of_opening_draw_is_tsumogiri() {
+        let tiles = |last: &str| {
+            json!({
+                "doras": ["1m"],
+                "scores": [25000, 25000, 25000, 25000],
+                "tiles": ["1m","2m","3m","4m","5m","6m","7m","8m","9m","1p","2p","3p","4p", last],
+            })
+        };
+        let discard = |tile: &str| {
+            action_msg(
+                ACTION_DISCARD_TILE,
+                json!({ "moqie": false, "seat": 0, "tile": tile }),
+            )
+        };
+        let tsumogiri =
+            |bridge: &mut MajsoulBridge, tile: &str| match bridge.dispatch(&discard(tile)).last() {
+                Some(MjaiEvent::Dahai { tsumogiri, .. }) => *tsumogiri,
+                other => panic!("expected Dahai, got {other:?}"),
+            };
+
+        let mut bridge = MajsoulBridge::new(None, None);
+        bridge.seat = Some(0);
+        bridge.dispatch(&new_round_msg(tiles("4z")));
+        assert!(tsumogiri(&mut bridge, "4z"));
+        assert!(!tsumogiri(&mut bridge, "4z"), "only the first discard");
+
+        bridge.dispatch(&new_round_msg(tiles("4z")));
+        assert!(!tsumogiri(&mut bridge, "1m"), "another tile is tedashi");
+
+        bridge.dispatch(&new_round_msg(tiles("1m")));
+        assert!(!tsumogiri(&mut bridge, "1m"), "the hand holds a copy");
     }
 
     /// Discard with `moqie:false` explicit — `tsumogiri` must be false.
