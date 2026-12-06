@@ -24,8 +24,9 @@ import type {
 import { PackLogsDialog } from '@/components/PackLogsDialog'
 import { DiagnosticView } from './DiagnosticView'
 import { InspectorView } from './InspectorView'
+import { BotActionsView } from './BotActionsView'
 
-type TabValue = 'diagnostic' | 'inspector'
+type TabValue = 'diagnostic' | 'inspector' | 'bot'
 
 function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`
@@ -235,6 +236,7 @@ export function Logs() {
         <TabsList>
           <TabsTrigger value="diagnostic">{t('logs.tab_diagnostic')}</TabsTrigger>
           <TabsTrigger value="inspector">{t('logs.tab_inspector')}</TabsTrigger>
+          <TabsTrigger value="bot">{t('logs.tab_bot')}</TabsTrigger>
         </TabsList>
         <TabsContent value="diagnostic" className="flex-1 min-h-0 flex flex-col mt-0">
           <DiagnosticView
@@ -249,6 +251,9 @@ export function Logs() {
             autoScroll={autoScroll}
             onUserScrolledAway={handleScrolledAway}
           />
+        </TabsContent>
+        <TabsContent value="bot" className="flex-1 min-h-0 flex flex-col mt-0">
+          <BotActionsView session={currentSession} live={tab === 'bot' && isViewingActive && isLive} />
         </TabsContent>
       </Tabs>
 
