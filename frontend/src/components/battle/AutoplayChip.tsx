@@ -8,6 +8,7 @@ import { useMouseCalibrationStore } from '@/stores/mouseCalibrationStore'
 import { autoplayBlock } from '@/lib/mouseCalibration'
 import { platformInfo } from '@/lib/platforms'
 import { invoke } from '@/lib/tauri'
+import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 
 /**
@@ -50,28 +51,18 @@ export function AutoplayChip() {
   const title = on ? t('battle.autoplay_on') : blocked ? t('battle.autoplay_blocked') : t('battle.autoplay_off')
 
   return (
-    <button
-      type="button"
+    <Button
+      variant="outline"
+      size="sm"
       onClick={toggle}
       disabled={busy}
       title={title}
       aria-label={title}
       aria-pressed={on}
-      className={cn(
-        'flex h-8 items-center gap-2 rounded-full border px-3 text-xs font-medium transition-colors disabled:opacity-60',
-        on
-          ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/20'
-          : 'border-border text-muted-foreground hover:bg-muted',
-      )}
+      className={cn(on && 'border-good/50 bg-good/10 text-good hover:bg-good/15 hover:text-good')}
     >
-      <span
-        className={cn(
-          'size-2 rounded-full',
-          on ? 'animate-pulse bg-emerald-400 shadow-[0_0_8px] shadow-emerald-400' : 'bg-zinc-500',
-        )}
-      />
-      {on ? <Pause className="size-3.5" /> : blocked ? <AlertTriangle className="size-3.5 text-amber-600 dark:text-amber-400" /> : <Play className="size-3.5" />}
-      <span>{t('battle.autoplay')}</span>
-    </button>
+      {on ? <Pause /> : blocked ? <AlertTriangle className="text-warn" /> : <Play />}
+      {t('battle.autoplay')}
+    </Button>
   )
 }
