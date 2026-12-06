@@ -1,4 +1,6 @@
+import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
+import type { TFunction } from 'i18next'
 import { pct, pp } from '@/lib/battle/standing'
 import type { HandRating, Loss } from '@/lib/battle/rating'
 import { kyokuLabel } from '@/lib/format'
@@ -19,6 +21,8 @@ export type Series = {
   delta: (x: number | null) => string
   stroke: string
   text: string
+  /** The same colour as a CSS value, for the chart. */
+  color: string
 }
 
 const rankDelta = (x: number | null) => {
@@ -27,8 +31,13 @@ const rankDelta = (x: number | null) => {
   return `${x > 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}`
 }
 
+/** Stable per (mode, n, language): the chart's geometry is memoised on it. */
 export function useSeries(mode: RatingMode, n: number): Series[] {
   const { t } = useTranslation()
+  return useMemo(() => makeSeries(mode, n, t), [mode, n, t])
+}
+
+function makeSeries(mode: RatingMode, n: number, t: TFunction): Series[] {
   if (mode === 'exp') {
     return [
       {
@@ -42,10 +51,11 @@ export function useSeries(mode: RatingMode, n: number): Series[] {
         delta: rankDelta,
         stroke: 'stroke-ai',
         text: 'text-ai',
+        color: 'var(--color-ai)',
       },
     ]
   }
-  const rate = (label: string, get: (p: Reading) => number | null, cost: (l: Loss) => number | null, stroke: string, text: string): Series => ({
+  const rate = (label: string, get: (p: Reading) => number | null, cost: (l: Loss) => number | null, stroke: string, text: string, color: string): Series => ({
     label,
     get,
     cost,
@@ -56,10 +66,11 @@ export function useSeries(mode: RatingMode, n: number): Series[] {
     delta: pp,
     stroke,
     text,
+    color,
   })
   return [
-    rate(t('battle.rating.first'), (p) => p.first, (l) => l.first, 'stroke-ai', 'text-ai'),
-    rate(t('battle.rating.avoid', { n }), (p) => p.avoid, (l) => l.avoid, 'stroke-good', 'text-good'),
+    rate(t('battle.rating.first'), (p) => p.first, (l) => l.first, 'stroke-ai', 'text-ai', 'var(--color-ai)'),
+    rate(t('battle.rating.avoid', { n }), (p) => p.avoid, (l) => l.avoid, 'stroke-good', 'text-good', 'var(--color-good)'),
   ]
 }
 

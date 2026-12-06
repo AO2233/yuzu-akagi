@@ -1,10 +1,19 @@
 import type { CSSProperties, ReactNode } from 'react'
-import { Mahgen } from '@/components/Mahgen'
-import { mjaiToMahgen } from '@/lib/tileIdx'
-import type { TileSize } from '@/lib/mahgenRegistry'
+import { useTileUrl } from '@/lib/tileImages'
 import { cn } from '@/lib/utils'
 
 type Size = 'xs' | 'sm' | 'md' | 'lg' | 'xl'
+
+/** Tile height per size, in px at tile scale 1 (Settings → tile size sets `--tile-scale`). */
+const HEIGHT: Record<Size, number> = { xs: 22, sm: 30, md: 42, lg: 60, xl: 84 }
+
+function TileImg({ tile, size }: { tile: string; size: Size }) {
+  const { seq, url } = useTileUrl(tile)
+  const height = `calc(${HEIGHT[size]}px * var(--tile-scale, 1))`
+  // Until its picture is first drawn, hold the tile's place (3:4).
+  if (!url) return <span className="inline-block" style={{ height, aspectRatio: '3 / 4' }} />
+  return <img src={url} alt={seq} draggable={false} className="block w-auto select-none" style={{ height }} />
+}
 
 /** One tile (or a short group, kept in the given order) at a fixed height. */
 export function Tile({
@@ -22,10 +31,10 @@ export function Tile({
   if (!list.length) return null
   return (
     <span className={cn('inline-flex leading-[0]', className)} style={style}>
-      {/* One <mah-gen> per tile: mjaiToMahgen sorts, and a called set must
-          keep its order (the claimed tile first). */}
+      {/* One picture per tile, in the given order (a called set keeps the
+          claimed tile first). Keyed by position: a change swaps the picture. */}
       {list.map((t, i) => (
-        <Mahgen key={`${i}-${t}`} seq={mjaiToMahgen([t])} kind={`tile-${size}` as TileSize} />
+        <TileImg key={i} tile={t} size={size} />
       ))}
     </span>
   )

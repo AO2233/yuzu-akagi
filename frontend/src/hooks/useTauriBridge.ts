@@ -24,16 +24,6 @@ import { useInstallStore } from '@/stores/installStore'
 import { useConfigStore } from '@/stores/configStore'
 import { useHistoryStore } from '@/stores/historyStore'
 import { useMouseCalibrationStore } from '@/stores/mouseCalibrationStore'
-import { toast, type ToastSeverity } from '@/components/ui/sonner'
-
-// Backend `Notification.level` ∈ {info,success,warn,error}; toast helper
-// uses `warning`. Map across.
-const TOAST_SEVERITY: Record<Notification['level'], ToastSeverity> = {
-  info: 'info',
-  success: 'success',
-  warn: 'warning',
-  error: 'error',
-}
 
 // One-shot bridge mounted from <App>. Subscribes to all Tauri events,
 // hydrates initial state, and unsubscribes on unmount.
@@ -43,8 +33,30 @@ export function useTauriBridge() {
 
     const unlistens: Array<() => void> = []
     let cancelled = false
+    // `listen` resolves after the effect may already be cleaned up (StrictMode
+    // and HMR remount at once): drop such a listener, or every event lands twice.
+    const keep = (u: () => void) => (cancelled ? u() : unlistens.push(u))
 
-    const refreshGame = async () => {
+    // One fetch at a time; events landing meanwhile fold into one more after
+    // it (a burst of events was a burst of fetches that could land out of order).
+    let refreshing: Promise<void> | null = null
+    let again = false
+    const refreshGame = (): Promise<void> => {
+      if (refreshing) {
+        again = true
+        return refreshing
+      }
+      refreshing = fetchGame().finally(() => {
+        refreshing = null
+        if (again && !cancelled) {
+          again = false
+          void refreshGame()
+        }
+      })
+      return refreshing
+    }
+
+    const fetchGame = async () => {
       try {
         const [snap, view] = await Promise.all([
           invoke<GameStateSnapshot | null>('get_game_snapshot'),
@@ -105,31 +117,31 @@ export function useTauriBridge() {
     listen<MjaiEvent>('mjai-event', (e) => {
       useNotifyStore.getState().pushEvent(e)
       void refreshGame()
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<AnalysisResult>('analysis-result', (a) => {
       useAnalysisStore.getState().set(a)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<BotStatus>('bot-status', (s) => {
       useBotStore.getState().setStatus(s)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<CaptureStatus>('capture-status', (s) => {
       useCaptureStore.getState().set(s)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<MouseCalibrationStatus>('mouse-calibration', (m) => {
       useMouseCalibrationStore.getState().setStatus(m)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<BotResponse>('bot-response', (r) => {
       useNotifyStore.getState().pushResponse(r)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<Standing>('standing', (s) => {
       useNotifyStore.getState().pushStanding(s)
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<HistoryEvent>('history-recorded', (ev) => {
       if (ev.kind === 'recorded') {
@@ -137,7 +149,7 @@ export function useTauriBridge() {
       } else if (ev.kind === 'deleted') {
         useHistoryStore.getState().remove(ev.id)
       }
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     listen<Notification>('notify', (n) => {
       useNotifyStore.getState().pushToast(n)
@@ -147,12 +159,7 @@ export function useTauriBridge() {
       if (n.id && (n.id.startsWith('bot-install-') || n.id.startsWith('bot-sync-'))) {
         useInstallStore.getState().setProgress(n)
       }
-      toast[TOAST_SEVERITY[n.level]](n.title, {
-        description: n.body,
-        id: n.id,
-        ...(n.sticky ? { duration: Infinity } : {}),
-      })
-    }).then((u) => unlistens.push(u))
+    }).then(keep)
 
     return () => {
       cancelled = true

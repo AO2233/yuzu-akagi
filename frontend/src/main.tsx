@@ -1,7 +1,8 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { createHashRouter, redirect, RouterProvider } from 'react-router-dom'
-import 'mahgen'
+import { Mahgen } from 'mahgen'
+import { limitRender } from '@/lib/mahgenRender'
 import './index.css'
 import './i18n'
 import i18next from 'i18next'
@@ -13,6 +14,9 @@ import { GameDashboard } from '@/routes/GameDashboard'
 import { History } from '@/routes/History'
 import { Logs } from '@/routes/Logs'
 import { Settings } from '@/routes/Settings'
+
+// Before any <mah-gen> renders: one worker per tile string, at most two at once.
+Mahgen.render = limitRender(Mahgen.render.bind(Mahgen))
 
 const router = createHashRouter([
   {
@@ -35,6 +39,9 @@ const root = createRoot(document.getElementById('root')!)
 // `npm run dev` + `?mock=battle` (or `battle-late`): a fake mid-hand position
 // for designing the Game page without a client. Stripped from production builds.
 if (import.meta.env.DEV) {
+  // `VITE_START_ROUTE=/game cargo tauri dev`: open a page without clicking.
+  const start = import.meta.env.VITE_START_ROUTE as string | undefined
+  if (start && !location.hash) location.hash = `#${start}`
   const params = new URLSearchParams(location.search)
   const mock = params.get('mock')
   const lang = params.get('lang')

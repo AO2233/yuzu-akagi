@@ -66,7 +66,6 @@ export function DiagnosticView({ liveEnabled, autoScroll, onUserScrolledAway }: 
     const search = filter.search.trim().toLowerCase()
     const targetsActive = filter.targets.size > 0
     return entries.filter((e) => {
-      if (!filter.showTrace && e.level === 'TRACE') return false
       if (filter.levels.size > 0 && !filter.levels.has(e.level)) return false
       if (targetsActive && !filter.targets.has(e.target)) return false
       if (search.length > 0 && !e.message.toLowerCase().includes(search)) return false
@@ -90,7 +89,6 @@ export function DiagnosticView({ liveEnabled, autoScroll, onUserScrolledAway }: 
         <CardContent className="flex items-center gap-3 flex-wrap py-3">
           <div className="flex items-center gap-1.5">
             {LEVEL_ORDER.map((lv) => {
-              if (lv === 'TRACE' && !filter.showTrace) return null
               const active = filter.levels.has(lv)
               return (
                 <button
@@ -105,15 +103,6 @@ export function DiagnosticView({ liveEnabled, autoScroll, onUserScrolledAway }: 
                 </button>
               )
             })}
-            <label className="flex items-center gap-1 text-xs text-muted-foreground ml-1 select-none">
-              <input
-                type="checkbox"
-                checked={filter.showTrace}
-                onChange={(e) => setFilter({ showTrace: e.target.checked })}
-                className="h-3.5 w-3.5 cursor-pointer"
-              />
-              {t('logs.show_trace')}
-            </label>
           </div>
 
           <DropdownMenu>

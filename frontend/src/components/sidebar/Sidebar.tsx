@@ -5,6 +5,7 @@ import { PanelLeftClose, PanelLeftOpen, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
 import { Button } from '@/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSidebar } from '@/hooks/useSidebar'
 import { useIsNarrow } from '@/hooks/useIsNarrow'
 import { YuzuIcon, YuzuWordmark } from '@/components/BrandLogo'
@@ -109,18 +110,22 @@ export function Sidebar() {
             {open && (
               <>
                 <span className="px-2 py-1 tabular-nums">v{version}</span>
-                <select
-                  className="ml-auto cursor-pointer rounded bg-transparent px-1 py-1 hover:text-foreground focus:outline-none"
-                  value={i18n.language}
-                  onChange={(e) => void i18n.changeLanguage(e.target.value)}
-                  aria-label={t('settings.language')}
-                >
-                  {SUPPORTED_LANGS.map((lang) => (
-                    <option key={lang} value={lang}>
-                      {LANG_LABELS[lang as SupportedLang]}
-                    </option>
-                  ))}
-                </select>
+                <Select value={i18n.language} onValueChange={(v) => void i18n.changeLanguage(v)}>
+                  <SelectTrigger
+                    size="sm"
+                    aria-label={t('settings.language')}
+                    className="ml-auto h-7 border-0 bg-transparent px-2 text-xs text-muted-foreground shadow-none hover:text-foreground dark:bg-transparent"
+                  >
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent position="popper" side="top" align="end">
+                    {SUPPORTED_LANGS.map((lang) => (
+                      <SelectItem key={lang} value={lang}>
+                        {LANG_LABELS[lang as SupportedLang]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
               </>
             )}
             {!isNarrow && (

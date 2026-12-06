@@ -3,6 +3,8 @@ import { Hint } from '@/components/Hint'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Button } from '@/components/ui/button'
+import { Slider } from '@/components/ui/slider'
+import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
 import { useSidebar } from '@/hooks/useSidebar'
@@ -113,7 +115,7 @@ function CustomEditor() {
       <CustomColorRow which="dark" vars={custom.dark} onChange={setCustomVar} />
       <div className="grid gap-2 rounded-md border border-border/40 p-2">
         <Label className="flex items-center gap-1.5 text-sm">{t('settings.custom_import')}<Hint text={t('settings.custom_import_hint')} /></Label>
-        <textarea
+        <Textarea
           value={importInput}
           onChange={(e) => {
             setImportInput(e.target.value)
@@ -122,7 +124,7 @@ function CustomEditor() {
           }}
           placeholder="https://tweakcn.com/themes/<id>"
           rows={2}
-          className="w-full rounded-md border border-input bg-background px-3 py-2 font-mono text-xs focus:outline-none focus:ring-2 focus:ring-ring resize-y"
+          className="min-h-0 resize-y font-mono text-xs"
           spellCheck={false}
         />
         {importError && (
@@ -226,14 +228,12 @@ function TileScaleField() {
           </Button>
         </div>
       </div>
-      <input
-        type="range"
+      <Slider
         min={TILE_SCALE_MIN}
         max={TILE_SCALE_MAX}
         step={TILE_SCALE_STEP}
-        value={scale}
-        onChange={(e) => setScale(parseFloat(e.target.value))}
-        className="w-full accent-primary"
+        value={[scale]}
+        onValueChange={([v]) => setScale(v)}
         aria-label={t('settings.tile_scale')}
       />
     </div>
@@ -262,14 +262,12 @@ function UiScaleField() {
           </Button>
         </div>
       </div>
-      <input
-        type="range"
+      <Slider
         min={SCALE_MIN}
         max={SCALE_MAX}
         step={SCALE_STEP}
-        value={scale}
-        onChange={(e) => setScale(parseFloat(e.target.value))}
-        className="w-full accent-primary"
+        value={[scale]}
+        onValueChange={([v]) => setScale(v)}
         aria-label={t('settings.ui_scale')}
       />
     </div>

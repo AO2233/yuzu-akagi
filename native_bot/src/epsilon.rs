@@ -173,21 +173,30 @@ pub fn device() -> Option<Device> {
 }
 
 /// Where the Epsilon runtime lives: `AKAGI_EPSILON_DIR`, else
-/// `<exe dir>/runtime/epsilon` (portable zip layout), else the source tree's
-/// `runtime/epsilon` (dev builds run from `target/`).
+/// `<exe dir>/runtime/epsilon` (portable zip layout), else the checkout's
+/// `runtime/epsilon` for dev builds (found from `target/<profile>/`, then from
+/// the compile-time source path).
 fn runtime_dir() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("AKAGI_EPSILON_DIR") {
         return Some(PathBuf::from(dir));
     }
-    let exe_adjacent = std::env::current_exe()
-        .ok()
-        .and_then(|exe| exe.parent().map(|d| d.join("runtime").join("epsilon")));
+    let exe = std::env::current_exe().ok();
+    let exe_dir = exe.as_deref().and_then(Path::parent);
+    let exe_adjacent = exe_dir.map(|d| d.join("runtime").join("epsilon"));
+    // `<repo>/target/<profile>/akagi`: the checkout the binary was built in.
+    // Found from the binary, not the compile-time path below, which a stale
+    // artifact from another checkout (a worktree sharing `target/`) can carry.
+    let dev_by_exe = exe_dir
+        .and_then(Path::parent)
+        .and_then(Path::parent)
+        .map(|root| root.join("runtime").join("epsilon"));
     let dev = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("..")
         .join("runtime")
         .join("epsilon");
     exe_adjacent
         .into_iter()
+        .chain(dev_by_exe)
         .chain(std::iter::once(dev))
         .find(|d| d.join(BRIDGE_JAR).is_file())
 }

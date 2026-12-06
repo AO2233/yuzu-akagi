@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { ArrowDownToLine, Circle, FolderOpen, Package, Pause, Play, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Page } from '@/components/Page'
 import { Badge } from '@/components/ui/badge'
 import {
   Select,
@@ -160,12 +161,13 @@ export function Logs() {
   const handleScrolledAway = () => setAutoScroll(false)
 
   return (
-    <div className="mx-auto flex h-full min-h-0 w-full max-w-6xl flex-col gap-6 p-8">
-      <header className="flex items-center justify-between flex-wrap gap-3">
-        <div className="flex items-center gap-3">
-          <h1 className="text-2xl font-semibold tracking-tight">{t('logs.title')}</h1>
+    <Page
+      fill
+      title={t('logs.title')}
+      extra={
+        <>
           <Select value={currentSession ?? ''} onValueChange={onSelectSession}>
-            <SelectTrigger className="h-8 w-[260px] border-0 bg-muted/50 font-mono text-xs">
+            <SelectTrigger className="h-8 w-auto min-w-52 max-w-full border-0 bg-muted/50 font-mono text-xs">
               <SelectValue placeholder={t('logs.session_placeholder')} />
             </SelectTrigger>
             <SelectContent>
@@ -199,8 +201,10 @@ export function Logs() {
               {isLive ? t('logs.live') : t('logs.paused')}
             </Badge>
           )}
-        </div>
-        <div className="flex items-center gap-1">
+        </>
+      }
+      actions={
+        <>
           {isViewingActive && (
             <IconBtn label={isLive ? t('logs.pause') : t('logs.resume')} onClick={() => setIsLive(!isLive)}>
               {isLive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}
@@ -218,8 +222,9 @@ export function Logs() {
           <IconBtn label={t('logs.open_folder')} onClick={onOpenFolder}>
             <FolderOpen className="h-4 w-4" />
           </IconBtn>
-        </div>
-      </header>
+        </>
+      }
+    >
 
 
       <Tabs
@@ -255,7 +260,7 @@ export function Logs() {
           current={currentSession}
         />
       )}
-    </div>
+    </Page>
   )
 }
 

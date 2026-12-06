@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { notify } from '@/lib/notify'
 import { HAS_TAURI, invoke } from '@/lib/tauri'
 import {
   Dialog,
@@ -53,12 +53,12 @@ export function DelayScriptUpdateDialog() {
   const replace = async () => {
     try {
       const backup = await invoke<string | null>('replace_delay_script')
-      toast.success(
+      notify.success(
         t('delay_script_update.replaced'),
         backup ? { description: t('delay_script_update.backup', { path: backup }) } : undefined,
       )
     } catch (e) {
-      toast.error(t('delay_script_update.failed'), { description: String(e) })
+      notify.error(t('delay_script_update.failed'), { description: String(e) })
     }
     settle()
   }

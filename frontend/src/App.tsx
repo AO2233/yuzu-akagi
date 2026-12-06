@@ -4,7 +4,6 @@ import { Sidebar } from '@/components/sidebar/Sidebar'
 import { NarrowTopBar } from '@/components/sidebar/NarrowTopBar'
 import { Statusbar } from '@/components/Statusbar'
 import { ErrorBoundary } from '@/components/ErrorBoundary'
-import { Toaster } from '@/components/ui/sonner'
 import { DelayScriptUpdateDialog } from '@/components/DelayScriptUpdateDialog'
 import { MouseCalibrationBanner } from '@/components/MouseCalibrationBanner'
 import { MouseCalibrationPrompt } from '@/components/MouseCalibrationPrompt'
@@ -56,7 +55,6 @@ export default function App() {
         </div>
         <Statusbar />
       </main>
-      <Toaster />
       <DelayScriptUpdateDialog />
       <MouseCalibrationPrompt />
       <InstallBlockingOverlay />

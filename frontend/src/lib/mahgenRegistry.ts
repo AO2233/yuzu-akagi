@@ -7,10 +7,6 @@
 export type MahgenKind =
   | 'dora'
   | 'board-hand' | 'board-river' | 'board-meld'
-  | TileSize
-
-/** Fixed tile heights for single tiles / short groups on the Game page. Scaled with the UI scale (root font size), never by container. */
-export type TileSize = 'tile-xs' | 'tile-sm' | 'tile-md' | 'tile-lg' | 'tile-xl'
 
 type SizeCtx =
   | { mode: 'river'; maxScale?: number; minScale?: number }
@@ -34,11 +30,6 @@ const SIZE_CTX: Record<MahgenKind, SizeCtx> = {
   'board-hand':  { mode: 'linear', base: 28, ref: 250, min: 16, max: 80 },
   'board-river': { mode: 'river',  maxScale: 1.0, minScale: 0.14 },
   'board-meld':  { mode: 'linear', base: 34, ref: 240, min: 16, max: 80 },
-  'tile-xs': { mode: 'fixed', base: 22 },
-  'tile-sm': { mode: 'fixed', base: 30 },
-  'tile-md': { mode: 'fixed', base: 42 },
-  'tile-lg': { mode: 'fixed', base: 60 },
-  'tile-xl': { mode: 'fixed', base: 84 },
 }
 
 const RIVER_FULL_ROW_W = 420
@@ -54,6 +45,8 @@ const UNSCALED: ReadonlySet<MahgenKind> = new Set<MahgenKind>([
 export function setMahgenTileScale(v: number): void {
   if (!Number.isFinite(v) || v <= 0 || v === tileScale) return
   tileScale = v
+  // The Game page's tiles are plain images sized in CSS (battle/Tile).
+  document.documentElement.style.setProperty('--tile-scale', String(v))
   scheduleResize()
 }
 

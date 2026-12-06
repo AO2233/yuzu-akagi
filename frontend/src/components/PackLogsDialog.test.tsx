@@ -18,7 +18,6 @@ vi.mock('@tauri-apps/plugin-dialog', () => ({
   save: () => Promise.resolve('/tmp/akagi-logs.zip'),
 }))
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 const session = (name: string, patch: Partial<LogSessionInfo> = {}): LogSessionInfo => ({
   name,

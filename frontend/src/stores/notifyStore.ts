@@ -9,11 +9,16 @@ type NotifyStore = {
   /** Standings between our decisions, in the same seq order as the events. */
   standings: Tagged<Standing>[]
   notifications: Tagged<Notification>[]
+  /** Seq of the newest notification the user has seen (the bell opened). */
+  readSeq: number
   pushEvent: (e: MjaiEvent) => void
   pushResponse: (r: BotResponse) => void
   pushStanding: (s: Standing) => void
   pushToast: (n: Notification) => void
   clearToasts: () => void
+  /** Drop the notification with this id (e.g. a warning that no longer holds). */
+  dismiss: (id: string) => void
+  markRead: () => void
 }
 
 // A full hand is ~150 events; the Game page rebuilds the current hand's
@@ -34,6 +39,7 @@ export const useNotifyStore = create<NotifyStore>((set) => ({
   responses: [],
   standings: [],
   notifications: [],
+  readSeq: 0,
 
   pushEvent: (e) =>
     set((s) => ({ events: trim([...s.events, tag(e)], MAX_EVENTS) })),
@@ -52,4 +58,8 @@ export const useNotifyStore = create<NotifyStore>((set) => ({
     }),
 
   clearToasts: () => set({ notifications: [] }),
+
+  dismiss: (id) => set((s) => ({ notifications: s.notifications.filter((n) => n.id !== id) })),
+
+  markRead: () => set((s) => ({ readSeq: s.notifications.at(-1)?._seq ?? s.readSeq })),
 }))

@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Eye, EyeOff, ShieldAlert } from 'lucide-react'
 import { save } from '@tauri-apps/plugin-dialog'
-import { toast } from 'sonner'
+import { notify } from '@/lib/notify'
 import { invoke } from '@/lib/tauri'
 import {
   Dialog,
@@ -16,6 +16,8 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
+import { Checkbox } from '@/components/ui/checkbox'
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import type { LogSessionInfo, PackLogsRequest, PackSummary } from '@/types'
 
 type Props = {
@@ -72,12 +74,12 @@ export function PackLogsDialog({ open, onOpenChange, sessions, current }: Props)
         : summary.encrypted
           ? t('logs.pack.done_encrypted')
           : t('logs.pack.done_plain')
-      toast.success(t('logs.pack.done'), {
+      notify.success(t('logs.pack.done'), {
         description: `${summary.path}\n${full}`,
       })
       onOpenChange(false)
     } catch (e) {
-      toast.error(t('logs.pack.failed'), { description: String(e) })
+      notify.error(t('logs.pack.failed'), { description: String(e) })
     } finally {
       setBusy(false)
     }
@@ -92,24 +94,21 @@ export function PackLogsDialog({ open, onOpenChange, sessions, current }: Props)
         </DialogHeader>
 
         <div className="flex flex-col gap-2 text-sm">
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="radio" checked={all} onChange={() => setAll(true)} className="h-4 w-4" />
-            {t('logs.pack.all', { count: sessions.length })}
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer">
-            <input type="radio" checked={!all} onChange={() => setAll(false)} className="h-4 w-4" />
-            {t('logs.pack.choose')}
-          </label>
+          <RadioGroup value={all ? 'all' : 'choose'} onValueChange={(v) => setAll(v === 'all')}>
+            <label className="flex cursor-pointer items-center gap-2">
+              <RadioGroupItem value="all" />
+              {t('logs.pack.all', { count: sessions.length })}
+            </label>
+            <label className="flex cursor-pointer items-center gap-2">
+              <RadioGroupItem value="choose" />
+              {t('logs.pack.choose')}
+            </label>
+          </RadioGroup>
           {!all && (
             <div className="ml-6 max-h-48 overflow-y-auto rounded border p-2 flex flex-col gap-1">
               {sessions.map((s) => (
                 <label key={s.name} className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={chosen.has(s.name)}
-                    onChange={() => toggle(s.name)}
-                    className="h-4 w-4"
-                  />
+                  <Checkbox checked={chosen.has(s.name)} onCheckedChange={() => toggle(s.name)} />
                   <span className="font-mono">{s.name}</span>
                   {s.is_active && (
                     <span className="text-xs text-emerald-600 dark:text-emerald-300">({t('logs.active')})</span>

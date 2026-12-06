@@ -147,9 +147,9 @@ export function Feed({ className }: { className?: string }) {
         <p className="font-mono text-sm text-muted-foreground">{t('battle.feed.empty')}</p>
       ) : (
         <ol className="flex flex-col font-mono text-xs">
-          {items.map((it, i) => (
+          {items.map((it) => (
             <li
-              key={`${it.seq}-${i}`}
+              key={`${it.seq}-${it.kind}`}
               className={cn(
                 'grid grid-cols-[2.25rem_1fr] items-center border-t border-border/50 py-1.5 first:border-t-0',
                 (it.kind === 'deviate' || it.kind === 'missed_call') && 'bg-warn/[0.06]',

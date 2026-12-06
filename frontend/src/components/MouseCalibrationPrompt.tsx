@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { notify } from '@/lib/notify'
 import { invoke } from '@/lib/tauri'
 import {
   Dialog,
@@ -49,9 +49,9 @@ export function MouseCalibrationPrompt() {
     try {
       setStatus(await invoke<MouseCalibrationStatus>('start_mouse_calibration'))
       closePrompt()
-      toast.success(t('mouse_calibration.started'))
+      notify.success(t('mouse_calibration.started'))
     } catch (e) {
-      toast.error(t('mouse_calibration.start_failed'), { description: String(e) })
+      notify.error(t('mouse_calibration.start_failed'), { description: String(e) })
     } finally {
       setBusy(false)
     }

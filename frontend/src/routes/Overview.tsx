@@ -8,22 +8,16 @@ import { useCaptureStore } from '@/stores/captureStore'
 import { useConfigStore } from '@/stores/configStore'
 import { invoke } from '@/lib/tauri'
 import { cn } from '@/lib/utils'
+import { Page } from '@/components/Page'
 import { BotsSection } from '@/routes/Bots'
-
-const DOT: Record<string, string> = {
-  ready: 'bg-emerald-500',
-  running: 'bg-emerald-500',
-  loading: 'bg-amber-500 animate-pulse',
-  starting: 'bg-amber-500 animate-pulse',
-  idle: 'bg-zinc-400',
-  stopped: 'bg-zinc-400',
-  error: 'bg-red-500',
-}
+import { useActiveAi } from '@/lib/activeAi'
+import { captureTone, TONE_DOT } from '@/lib/statusIndicators'
 
 export function Overview() {
   const { t } = useTranslation()
   const bot = useBotStore((s) => s.status)
   const capture = useCaptureStore((s) => s.status)
+  const ai = useActiveAi()
 
   const chromium = useConfigStore((s) => s.config?.capture.mode) === 'chromium'
   const [busy, setBusy] = useState(false)
@@ -39,14 +33,13 @@ export function Overview() {
     }
   }
   const live = ['ready', 'running'].includes(capture.state) && ['ready', 'running'].includes(bot.state)
-  const botError = 'error' in bot ? bot.error : undefined
   const captureError = 'error' in capture ? capture.error : undefined
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-8 p-8">
-      <header className="flex items-center gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('overview.title')}</h1>
-        <div className="ml-auto flex items-center gap-2">
+    <Page
+      title={t('overview.title')}
+      actions={
+        <>
           <Button
             variant="ghost"
             size="icon"
@@ -63,21 +56,16 @@ export function Overview() {
               {t('overview.open_dashboard')}
             </Link>
           </Button>
-        </div>
-      </header>
+        </>
+      }
+    >
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <Status
-          icon={Bot}
-          label={'bot' in bot && bot.bot ? bot.bot : 'AI'}
-          state={bot.state}
-          text={t(`overview.state.${bot.state}`, { defaultValue: bot.state })}
-          error={botError}
-        />
+        <Status icon={Bot} label={ai.name} dot={TONE_DOT[ai.tone]} text={ai.state} error={ai.title} />
         <Status
           icon={Radio}
           label={chromium ? 'Chromium' : 'MITM'}
-          state={capture.state}
+          dot={TONE_DOT[captureTone(capture.state)]}
           text={t(`overview.state.${capture.state}`, { defaultValue: capture.state })}
           error={captureError}
           aside={'descriptor' in capture && capture.descriptor && !chromium ? capture.descriptor : undefined}
@@ -97,16 +85,17 @@ export function Overview() {
       </div>
 
       <BotsSection />
-    </div>
+    </Page>
   )
 }
 
 function Status({
-  icon: Icon, label, state, text, error, aside, action,
+  icon: Icon, label, dot, text, error, aside, action,
 }: {
   icon: typeof Bot
   label: string
-  state: string
+  /** Dot colour (TONE_DOT). */
+  dot: string
   text: string
   error?: string
   aside?: string
@@ -121,8 +110,8 @@ function Status({
       <span className="truncate font-medium">{label}</span>
       <span className="ml-auto flex shrink-0 items-center gap-2 text-sm text-muted-foreground">
         {aside && <span className="font-mono text-xs">{aside}</span>}
-        <span className={cn('h-2 w-2 rounded-full', DOT[state] ?? 'bg-zinc-400')} />
-        <span className={cn(state === 'error' && 'text-red-500')}>{text}</span>
+        <span className={cn('size-2 rounded-full', dot)} />
+        <span className={cn(dot === TONE_DOT.fault && 'text-red-500')}>{text}</span>
       </span>
       {action}
     </div>

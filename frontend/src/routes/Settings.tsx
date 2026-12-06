@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Gamepad2, Info, MousePointerClick, Settings as SettingsIcon, SlidersHorizontal, Wrench } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import { Page } from '@/components/Page'
 import { useBlocker, useSearchParams } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -117,31 +118,31 @@ export function Settings() {
   ]
 
   return (
-    <div className="flex h-full min-h-0 w-full">
-      <nav className="flex w-52 shrink-0 flex-col gap-0.5 px-4 py-10">
-        <h1 className="mb-4 px-3 text-2xl font-semibold tracking-tight">{t('settings.title')}</h1>
-        {tabs.map(({ id, label, icon: Icon }) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => setTab(id)}
-            aria-current={tab === id ? 'page' : undefined}
-            className={cn(
-              'flex h-9 items-center gap-2.5 rounded-lg px-3 text-left text-sm transition-colors',
-              tab === id
-                ? 'bg-accent font-medium text-accent-foreground'
-                : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
-            )}
-          >
-            <Icon className="h-4 w-4 shrink-0" />
-            {label}
-          </button>
-        ))}
-      </nav>
+    <div className="flex h-full min-h-0 w-full flex-col">
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <Page title={t('settings.title')}>
+          <div className="grid gap-6 md:grid-cols-[11rem_minmax(0,1fr)]">
+            <nav className="flex flex-row flex-wrap gap-0.5 md:sticky md:top-8 md:flex-col md:self-start">
+              {tabs.map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setTab(id)}
+                  aria-current={tab === id ? 'page' : undefined}
+                  className={cn(
+                    'flex h-9 items-center gap-2.5 rounded-lg px-3 text-left text-sm transition-colors',
+                    tab === id
+                      ? 'bg-accent font-medium text-accent-foreground'
+                      : 'text-muted-foreground hover:bg-accent/50 hover:text-foreground',
+                  )}
+                >
+                  <Icon className="h-4 w-4 shrink-0" />
+                  {label}
+                </button>
+              ))}
+            </nav>
 
-      <div className="flex min-w-0 flex-1 flex-col">
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto flex w-full max-w-2xl flex-col gap-8 px-8 py-10">
+            <div className="flex min-w-0 max-w-3xl flex-col gap-8">
             {err && (
               <div className="rounded-md border border-red-500/40 bg-red-500/10 px-3 py-2 text-sm text-red-400">
                 {err}
@@ -249,8 +250,10 @@ export function Settings() {
             )}
 
             {tab === 'about' && <AboutPanel />}
+            </div>
           </div>
-        </div>
+        </Page>
+      </div>
 
         {dirty && (
           <div className="flex shrink-0 items-center justify-end gap-3 border-t border-border bg-card px-6 py-3">
@@ -263,7 +266,6 @@ export function Settings() {
             </Button>
           </div>
         )}
-      </div>
 
       <Dialog
         open={blocker.state === 'blocked'}

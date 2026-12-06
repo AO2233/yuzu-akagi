@@ -10,6 +10,7 @@ import { handCtx } from '@/lib/battle/rating'
 import { ratesOf } from '@/lib/battle/standing'
 import { useGameStore, useNumPlayers } from '@/stores/gameStore'
 import { useNotifyStore } from '@/stores/notifyStore'
+import { useRatingStore } from '@/stores/ratingStore'
 import { plain, resultFor } from '@/lib/battle/tiles'
 import { tileIdx } from '@/lib/tileIdx'
 import { cn } from '@/lib/utils'
@@ -104,7 +105,7 @@ function Acceptance({ r }: { r: Hand13Result }) {
   return (
     <span className="flex items-center gap-2">
       <span className="w-7 text-right font-semibold">{total}</span>
-      <span className="hidden min-w-0 flex-wrap items-end gap-x-1 gap-y-0.5 @3xl/main:flex">
+      <span className="hidden min-w-0 flex-nowrap items-end gap-x-1 overflow-hidden @3xl/table:flex">
         {items.slice(0, 8).map((x) => (
           <span key={x.tile} className="inline-flex items-end gap-px">
             <Tile tiles={x.tile} size="xs" className={cn(x.n === 0 && 'opacity-30')} />
@@ -164,39 +165,42 @@ export function CandidateTable({ className }: { className?: string }) {
     const base = mass > 0 ? sum / mass : null
     return { rankGap: ranks.map((x) => (x != null && base != null ? x - base : null)), base }
   }, [rows, ctx])
-  const hasValues = rankGap.some((x) => x != null)
+  // The column stays for the whole game once the model has sent values, so
+  // the table keeps its shape from one decision to the next.
+  const gameHasValues = useRatingStore((s) => s.hands.some((h) => h.points.length > 0))
+  const hasValues = gameHasValues || rankGap.some((x) => x != null)
   const atk = a?.best_attack_discard ? plain(a.best_attack_discard) : null
   const def = a?.best_defence_discard ? plain(a.best_defence_discard) : null
 
   const th = 'px-2 pb-1.5 font-sans text-[11px] font-normal text-muted-foreground'
   return (
-    <Section title={t('battle.sec.compare')} className={className} bodyClassName="min-h-[20.5rem]">
+    <Section title={t('battle.sec.compare')} className={cn('@container/table', className)} bodyClassName="h-[21.5rem] overflow-hidden">
       {rows.length === 0 ? (
         <p className="py-3 font-mono text-sm text-muted-foreground">—</p>
       ) : (
         <div className="-mx-2 overflow-x-auto" tabIndex={0} role="region" aria-label={t('battle.sec.compare')}>
-          <table className="w-full border-separate border-spacing-0 font-mono text-sm tabular-nums">
+          <table className="w-full table-fixed border-separate border-spacing-0 font-mono text-sm tabular-nums">
             <thead>
               <tr className="text-left">
-                <th className={th}>{t('battle.col.opt')}</th>
+                <th className={cn(th, 'w-32')}>{t('battle.col.opt')}</th>
                 <th className={cn(th, 'w-28')}>{t('battle.col.ai')}</th>
                 {hasValues && (
-                  <th className={cn(th, 'text-right')} title={t('battle.rating.value_hint', { base: base?.toFixed(2) ?? '—' })}>
+                  <th className={cn(th, 'w-20 text-right')} title={t('battle.rating.value_hint', { base: base?.toFixed(2) ?? '—' })}>
                     {t('battle.rating.value')}
                   </th>
                 )}
-                <th className={cn(th, 'text-right')}>{t('battle.col.shanten')}</th>
+                <th className={cn(th, 'w-14 text-right')}>{t('battle.col.shanten')}</th>
                 <th className={th}>{t('battle.col.accept')}</th>
                 <th className={cn(th, 'w-24')}>{t('battle.col.agari')}</th>
-                <th className={cn(th, 'text-right')}>{t('battle.col.value')}</th>
-                <th className={cn(th, 'text-right')}>{t('battle.col.risk')}</th>
+                <th className={cn(th, 'w-28 text-right')}>{t('battle.col.value')}</th>
+                <th className={cn(th, 'w-16 text-right')}>{t('battle.col.risk')}</th>
               </tr>
             </thead>
             <tbody>
               {rows.map((row, i) => {
                 const tile = row.tiles[0] ? plain(row.tiles[0]) : null
                 const lead = i === 0 && row.prob != null
-                const td = cn('border-t border-border/50 px-2 py-1.5 align-middle', lead && 'bg-ai/[0.07]')
+                const td = cn('h-11 border-t border-border/50 px-2 py-0 align-middle', lead && 'bg-ai/[0.07]')
                 return (
                   <tr key={row.key} className={cn(row.prob == null && row.kind !== 'hold' && 'text-muted-foreground')}>
                     <th scope="row" className={cn(td, 'text-left font-normal', lead && 'shadow-[inset_2px_0_0_var(--term-ai)]')}>

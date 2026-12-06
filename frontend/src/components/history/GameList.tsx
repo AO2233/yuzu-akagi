@@ -5,7 +5,7 @@
 import { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { notify } from '@/lib/notify'
 
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
@@ -53,10 +53,10 @@ export function GameList({
       const removed = await invoke<boolean>('delete_game_history_entry', { id })
       if (removed) {
         remove(id)
-        toast.success(t('history.deleted'))
+        notify.success(t('history.deleted'))
       }
     } catch (e) {
-      toast.error(String(e))
+      notify.error(String(e))
     }
   }
 

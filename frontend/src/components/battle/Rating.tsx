@@ -92,9 +92,9 @@ export function Rating({ className }: { className?: string }) {
             aria-pressed={drawn === s}
             onClick={() => setPick(i)}
             className={cn(
-              'flex flex-col items-start gap-1.5 border-b-2 pb-1 text-left transition-colors',
-              drawn === s ? 'border-foreground/60' : 'border-transparent opacity-60 hover:opacity-100',
-              series.length === 1 && 'pointer-events-none border-transparent',
+              'flex flex-col items-start gap-1.5 text-left transition-opacity',
+              drawn !== s && 'opacity-45 hover:opacity-80',
+              series.length === 1 && 'pointer-events-none',
             )}
           >
             <span className="font-sans text-xs leading-none text-muted-foreground">{s.label}</span>

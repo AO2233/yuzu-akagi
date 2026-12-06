@@ -23,8 +23,6 @@ export type LogFilter = {
   levels: Set<string>
   targets: Set<string>
   search: string
-  /** When false, TRACE rows are excluded from the view (default). */
-  showTrace: boolean
 }
 
 type LogsStore = {
@@ -66,10 +64,9 @@ export const useLogsStore = create<LogsStore>((set) => ({
   autoScroll: true,
 
   filter: {
-    levels: new Set<string>(['DEBUG', 'INFO', 'WARN', 'ERROR']),
+    levels: new Set<string>(['TRACE', 'DEBUG', 'INFO', 'WARN', 'ERROR']),
     targets: new Set<string>(),
     search: '',
-    showTrace: false,
   },
 
   setSessions: (sessions) => set({ sessions }),

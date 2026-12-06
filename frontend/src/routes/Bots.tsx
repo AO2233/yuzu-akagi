@@ -32,7 +32,7 @@ import {
 import { open as openFileDialog } from '@tauri-apps/plugin-dialog'
 import { invoke } from '@/lib/tauri'
 import { withInstallBlock } from '@/lib/install'
-import { toast } from '@/components/ui/sonner'
+import { notify } from '@/lib/notify'
 import { useBotStore } from '@/stores/botStore'
 import { useConfigStore } from '@/stores/configStore'
 import type { AppConfig, BotInfo, BotSettings } from '@/types'
@@ -47,6 +47,7 @@ import {
   type BotChoice,
   type Mode,
 } from '@/lib/nativeModel'
+import { choiceLabel } from '@/lib/activeAi'
 
 export function BotsSection() {
   const { t } = useTranslation()
@@ -94,25 +95,18 @@ export function BotsSection() {
         name: choiceName(choice, mode),
         model: choice.kind === 'native' ? choice.model : null,
       })
-      toast.success(
-        t('bots.choice.saved', { mode: mode.toUpperCase(), bot: choiceLabel(choice) }),
+      notify.success(
+        t('bots.choice.saved', { mode: mode.toUpperCase(), bot: label(choice) }),
         { description: t('bots.choice.next_game') },
       )
     } catch (e) {
       setConfig(prev)
       // set_active_bot rejects (e.g. env not installed) without a toast.
-      toast.error(t('bots.activate_failed'), { description: String(e) })
+      notify.error(t('bots.activate_failed'), { description: String(e) })
     }
   }
 
-  function choiceLabel(choice: BotChoice): string {
-    if (choice.kind === 'native') {
-      return choice.model === 'epsilon' ? 'Epsilon-Prism' : t('bots.choice.classic_title')
-    }
-    if (choice.kind === 'none') return t('bots.choice.none_title')
-    const b = list.find((x) => x.name === choice.name)
-    return b?.manifest?.bot.display ?? choice.name
-  }
+  const label = (choice: BotChoice) => choiceLabel(choice, t, list)
 
   // Build a bot's Python environment (uv sync) on demand. This is the only
   // path that works for a bot dropped straight into the bots directory with a

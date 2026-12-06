@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import { notify } from '@/lib/notify'
 import { invoke } from '@/lib/tauri'
 import {
   Dialog,
@@ -33,12 +33,12 @@ export function MouseCalibrationBanner() {
       const r = await invoke<FinishedCalibration>('finish_mouse_calibration')
       setConfig(r.config)
       const kept = r.kept.map((k) => t(`settings.autoplay.mouse.field_${k}`, { defaultValue: k }))
-      toast.success(
+      notify.success(
         t('mouse_calibration.finished'),
         kept.length ? { description: t('mouse_calibration.kept', { fields: kept.join(', ') }) } : undefined,
       )
     } catch (e) {
-      toast.error(t('mouse_calibration.finish_failed'), { description: String(e) })
+      notify.error(t('mouse_calibration.finish_failed'), { description: String(e) })
     } finally {
       setBusy(false)
     }
@@ -48,9 +48,9 @@ export function MouseCalibrationBanner() {
     setConfirmCancel(false)
     try {
       setStatus(await invoke<MouseCalibrationStatus>('cancel_mouse_calibration'))
-      toast(t('mouse_calibration.cancelled'))
+      notify.info(t('mouse_calibration.cancelled'))
     } catch (e) {
-      toast.error(t('mouse_calibration.cancel_failed'), { description: String(e) })
+      notify.error(t('mouse_calibration.cancel_failed'), { description: String(e) })
     }
   }
 

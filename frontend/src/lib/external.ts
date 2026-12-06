@@ -10,6 +10,6 @@ import { invoke } from '@/lib/tauri'
 // default-browser handler (ShellExecuteW / open / xdg-open).
 export function openExternal(url: string): void {
   invoke('open_external_url', { url }).catch(() => {
-    /* surfaced via Sonner toast hooked into the tauri error bridge */
+    /* surfaced in the notification list by the backend */
   })
 }

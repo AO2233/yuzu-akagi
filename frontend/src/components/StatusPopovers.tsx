@@ -93,33 +93,37 @@ const LEVEL_DOT: Record<string, string> = {
   error: 'bg-red-400',
 }
 
-/** Bell with the count of notifications this session; click for the list. */
+/**
+ * The app's only notification surface: nothing pops over the page. The bell
+ * counts what came in since it was last opened, coloured by the worst of it;
+ * closing it marks everything read (new ones stay highlighted while open).
+ */
 export function NotificationsBell() {
   const { t } = useTranslation()
   const notifications = useNotifyStore((s) => s.notifications)
+  const readSeq = useNotifyStore((s) => s.readSeq)
   const clear = useNotifyStore((s) => s.clearToasts)
+  const markRead = useNotifyStore((s) => s.markRead)
   const recent = notifications.slice().reverse()
-  const worst = notifications.some((n) => n.level === 'error')
-    ? 'error'
-    : notifications.some((n) => n.level === 'warn')
-      ? 'warn'
-      : null
+  const unread = notifications.filter((n) => n._seq > readSeq)
+  const worst = unread.some((n) => n.level === 'error') ? 'error' : unread.some((n) => n.level === 'warn') ? 'warn' : null
 
   return (
-    <Popover>
+    <Popover onOpenChange={(open) => !open && markRead()}>
       <PopoverTrigger asChild>
         <button
           type="button"
-          className="flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground"
+          className={cn(
+            'flex items-center gap-1 rounded px-1.5 py-0.5 hover:bg-muted hover:text-foreground',
+            unread.length > 0 && 'text-foreground',
+            worst === 'error' && 'text-red-600 dark:text-red-400',
+            worst === 'warn' && 'text-amber-600 dark:text-amber-400',
+          )}
           title={t('tile.notifications')}
           aria-label={t('tile.notifications')}
         >
-          <Bell className="size-3.5" />
-          {notifications.length > 0 && (
-            <span className={cn('font-mono tabular-nums', worst === 'error' && 'text-red-600 dark:text-red-400', worst === 'warn' && 'text-amber-600 dark:text-amber-400')}>
-              {notifications.length}
-            </span>
-          )}
+          <Bell className={cn('size-3.5', unread.length > 0 && 'fill-current')} />
+          {unread.length > 0 && <span className="font-mono tabular-nums">{unread.length}</span>}
         </button>
       </PopoverTrigger>
       <PopoverContent align="end" side="top" className="w-80 p-0">
@@ -136,13 +140,13 @@ export function NotificationsBell() {
             </li>
           ) : (
             recent.map((n) => (
-              <li key={n._seq} className="px-3 py-2">
+              <li key={n._seq} className={cn('px-3 py-2', n._seq > readSeq && 'bg-muted/40')}>
                 <div className="flex items-center gap-2">
                   <span className={cn('size-1.5 shrink-0 rounded-full', LEVEL_DOT[n.level])} />
                   <span className="font-medium">{n.title}</span>
                   <span className="ml-auto font-mono text-[10px] text-muted-foreground">{fmtTime(new Date(n._ts))}</span>
                 </div>
-                {n.body && <div className="mt-0.5 pl-3.5 text-[11px] text-muted-foreground">{n.body}</div>}
+                {n.body && <div className="mt-0.5 pl-3.5 text-[11px] text-foreground/70">{n.body}</div>}
               </li>
             ))
           )}

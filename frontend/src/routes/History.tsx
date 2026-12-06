@@ -16,8 +16,9 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card'
-import { Input } from '@/components/ui/input'
+import { DateRangePicker } from '@/components/history/DateRangePicker'
 import { Label } from '@/components/ui/label'
+import { Page } from '@/components/Page'
 import {
   Select,
   SelectContent,
@@ -66,9 +67,9 @@ export function History() {
   )
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-8 p-8">
-      <header className="flex items-center justify-between gap-4 flex-wrap">
-        <h1 className="text-2xl font-semibold tracking-tight">{t('history.title')}</h1>
+    <Page
+      title={t('history.title')}
+      actions={
         <Tabs
           value={String(numPlayers)}
           onValueChange={(v) => setNumPlayers(v === '3' ? 3 : 4)}
@@ -82,7 +83,8 @@ export function History() {
             </TabsTrigger>
           </TabsList>
         </Tabs>
-      </header>
+      }
+    >
 
       {records.every((r) => r.num_players !== numPlayers) ? (
         <div className="flex flex-col items-center gap-4 py-24 text-muted-foreground">
@@ -131,7 +133,7 @@ export function History() {
       <GameList records={filtered} rule={rule} />
       </>
       )}
-    </div>
+    </Page>
   )
 }
 
@@ -211,34 +213,15 @@ function FilterCard({
             </Select>
           </Field>
 
-          <Field label={t('history.date_label')}>
-            <div className="flex gap-1">
-              <Input
-                type="date"
-                value={dateOnly(filter.started_after)}
-                onChange={(e) =>
-                  onChange({
-                    ...filter,
-                    started_after: e.target.value
-                      ? new Date(e.target.value).toISOString()
-                      : undefined,
-                  })
-                }
+          <div className="md:col-span-2">
+            <Field label={t('history.date_label')}>
+              <DateRangePicker
+                from={filter.started_after}
+                to={filter.started_before}
+                onChange={(from, to) => onChange({ ...filter, started_after: from, started_before: to })}
               />
-              <Input
-                type="date"
-                value={dateOnly(filter.started_before)}
-                onChange={(e) =>
-                  onChange({
-                    ...filter,
-                    started_before: e.target.value
-                      ? new Date(e.target.value).toISOString()
-                      : undefined,
-                  })
-                }
-              />
-            </div>
-          </Field>
+            </Field>
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -252,11 +235,4 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       {children}
     </div>
   )
-}
-
-function dateOnly(iso?: string): string {
-  if (!iso) return ''
-  const d = new Date(iso)
-  if (Number.isNaN(d.valueOf())) return ''
-  return d.toISOString().slice(0, 10)
 }

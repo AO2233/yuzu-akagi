@@ -1,0 +1,4 @@
+# `cargo tauri dev` restarts the whole app on any change it watches. The
+# frontend has Vite's hot reload; editing it (or running tsc, which writes
+# node_modules/.tmp) must not restart the backend and drop the session.
+*

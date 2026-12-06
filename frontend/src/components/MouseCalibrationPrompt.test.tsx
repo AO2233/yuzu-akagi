@@ -12,7 +12,6 @@ vi.mock('react-i18next', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }))
 vi.mock('@/lib/tauri', () => ({ invoke: vi.fn(), HAS_TAURI: false }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 function config(kind: string, enabled: boolean): AppConfig {
   return {

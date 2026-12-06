@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import { AlertTriangle, Pause, Play } from 'lucide-react'
-import { toast } from '@/components/ui/sonner'
+import { notify } from '@/lib/notify'
 import { useConfigStore } from '@/stores/configStore'
 import { useMouseCalibrationStore } from '@/stores/mouseCalibrationStore'
 import { autoplayBlock } from '@/lib/mouseCalibration'
@@ -41,7 +41,7 @@ export function AutoplayChip() {
       await invoke('update_config', { newConfig: next })
       setConfig(next)
     } catch (e) {
-      toast.error(t('battle.autoplay_failed'), { description: String(e) })
+      notify.error(t('battle.autoplay_failed'), { description: String(e) })
     } finally {
       setBusy(false)
     }
